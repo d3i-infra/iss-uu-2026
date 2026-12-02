@@ -9,7 +9,7 @@ export interface Table { id: string; columns: string[]; rows: string[][] }
 export interface Extraction { tables: Table[]; errors: { [key: string]: number } }
 export interface Counter { errors: { [key: string]: number }; add(key: string): void }
 
-const REDACTED_COLUMNS = ["Comment"];
+const REDACTED_COLUMNS = ["Title"];
 
 type Items = unknown[];
 type Source =
@@ -26,17 +26,6 @@ function itemDate(item: unknown, errors: Counter, ...keys: string[]): string {
   return utcTimestampToDatetimeString(v === null || v === undefined ? "" : v, errors);
 }
 
-// Python: items = _parse_tiktok_txt(...); list -> items; dict -> [dict]; else -> empty
-function txtItems(src: Source, nl: string, en: string): Items | null {
-  if (src.kind !== "txt") return null;
-  const name = src.language === "nl" ? nl : en;
-  const text = src.files[name];
-  if (text === undefined) return null;
-  const parsed = parseTikTokTxt(text);
-  if (Array.isArray(parsed)) return parsed;
-  if (isRecord(parsed)) return [parsed];
-  return null;
-}
 
 function txtMap(src: Source, nl: string, en: string): unknown {
   if (src.kind !== "txt") return null;
@@ -65,7 +54,88 @@ type Extractor = (src: Source, errors: Counter) => { columns: string[]; rows: st
 
 const ACTIVITY = ["Activity", "Your Activity"];
 
+// Python _find_key: the value under key in the first record holding it, searching
+// nested records depth-first and never descending into arrays.
+function findKey(node: unknown, key: string): unknown {
+  if (!isRecord(node)) return undefined;
+  if (Object.prototype.hasOwnProperty.call(node, key)) return node[key];
+  for (const k of Object.keys(node)) {
+    const found = findKey(node[k], key);
+    if (found !== undefined && found !== null) return found;
+  }
+  return undefined;
+}
+
+function absent(v: unknown): boolean { return v === undefined || v === null; }
+
+// Python truthiness, for the `x or None` / `if not x` guards the desktop uses.
+function truthy(v: unknown): boolean {
+  if (absent(v) || v === "" || v === 0 || v === false) return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (isRecord(v)) return Object.keys(v).length > 0;
+  return true;
+}
+
+// Python _first_list: the node itself when an array, else a record's first array value.
+function firstList(node: unknown): Items | null {
+  if (Array.isArray(node)) return node;
+  if (isRecord(node)) {
+    for (const k of Object.keys(node)) if (Array.isArray(node[k])) return node[k] as Items;
+  }
+  return null;
+}
+
+// Python _cell: lists ", "-joined, records as "k: v" pairs, absence as "".
+function pyCell(v: unknown): string {
+  if (absent(v)) return "";
+  if (Array.isArray(v)) return v.map(pyCell).join(", ");
+  if (isRecord(v)) return Object.keys(v).map((k) => k + ": " + pyCell(v[k])).join("; ");
+  if (v === true) return "True";
+  if (v === false) return "False";
+  return String(v);
+}
+
+// Python _settings_map: SettingsMap (JSON) or the parsed Settings.txt with the
+// section headers' trailing colon dropped.
+function settingsMap(src: Source): { [k: string]: unknown } {
+  let settings: unknown;
+  if (src.kind === "json") settings = findKey(src.data, "SettingsMap");
+  else {
+    const parsed = txtMap(src, "Instellingen.txt", "Settings.txt");
+    if (isRecord(parsed)) {
+      const out: { [k: string]: unknown } = {};
+      for (const k of Object.keys(parsed)) out[k.replace(/:+$/, "").trim()] = parsed[k];
+      settings = out;
+    }
+  }
+  return isRecord(settings) ? settings : {};
+}
+
+// Python _setting_rows.
+function settingRows(category: string, value: unknown): string[][] {
+  if (isRecord(value)) return Object.keys(value).map((k) => [category, k, pyCell(value[k])]);
+  if (Array.isArray(value)) return value.map((v) => [category, "", pyCell(v)]);
+  if (absent(value) || value === "") return [];
+  return [[category, "", pyCell(value)]];
+}
+
+function orNull(v: unknown): unknown { return truthy(v) ? v : null; }
+
 const extractors: { [name: string]: Extractor } = {
+  username_to_df(src, errors) {
+    const columns = ["Username"];
+    return { columns, rows: rowsOf(errors, () => {
+      let profile: unknown;
+      if (src.kind === "json") {
+        profile = getFirst(src.data, [["Profile", "Profile And Settings"], ["Profile Info", "Profile Information"], "ProfileMap"]);
+        if (!isRecord(profile)) profile = findKey(src.data, "ProfileMap");
+      } else profile = txtMap(src, "Profielinformatie.txt", "Profile Information.txt");
+      if (!isRecord(profile)) return [];
+      const u = itemGet(profile, "userName", "UserName", "Username", "Gebruikersnaam");
+      return typeof u === "string" && u.trim() !== "" ? [[u.trim()]] : [];
+    }) };
+  },
+
   activity_summary_to_df(src, errors) {
     const columns = ["Metric", "Count"];
     let summary: unknown;
@@ -89,52 +159,82 @@ const extractors: { [name: string]: Extractor } = {
     }) };
   },
 
-  watch_history_to_df(src, errors) {
-    return dateLink(src, errors, () => get(src.kind === "json" ? src.data : null, ACTIVITY, ["Video Browsing History", "Watch History"], "VideoList"), "Kijkgeschiedenis.txt", "Watch History.txt");
+  posts_to_df(src, errors) {
+    const columns = ["Date", "Type", "Title", "Link", "Likes", "WhoCanView"];
+    if (src.kind !== "json") return { columns, rows: [] };
+    const data = src.data;
+    return { columns, rows: rowsOf(errors, () => {
+      const postRoot = get(data, ["Post", "Posts"]);
+      const sections: [string, unknown][] = [];
+      if (isRecord(postRoot)) {
+        sections.push(["Post", postRoot["Posts"]]);
+        sections.push(["Recently deleted post", postRoot["Recently Deleted Posts"]]);
+        sections.push(["Story", getFirst(postRoot, ["Story"], ["Stories"])]);
+      }
+      let reposts = getFirst(data, [ACTIVITY, "Reposts", "RepostList"]);
+      if (absent(reposts)) reposts = findKey(data, "RepostList");
+      sections.push(["Repost", reposts]);
+      const rows: unknown[][] = [];
+      for (const [kind, node] of sections) {
+        const items = firstList(node);
+        if (!items || items.length === 0) continue;
+        for (const item of items) {
+          if (!isRecord(item)) continue;
+          rows.push([itemDate(item, errors), kind, itemGet(item, "Title", "Description"), itemGet(item, "Link", "VideoLink", "Url"), pyCell(itemGet(item, "Likes", "LikesCount")), pyCell(itemGet(item, "WhoCanView"))]);
+        }
+      }
+      return rows;
+    }) };
   },
 
-  favorite_videos_to_df(src, errors) {
-    return dateLink(src, errors, () => getFirst(src.kind === "json" ? src.data : null, [ACTIVITY, "Favorite Videos", "FavoriteVideoList"], ["Likes and Favorites", "Favorite Videos", "FavoriteVideoList"]), "Favoriete video's.txt", "Favorite Videos.txt");
+  content_preferences_to_df(src, errors) {
+    const columns = ["Category", "Setting", "Value"];
+    const settings = settingsMap(src);
+    if (Object.keys(settings).length === 0) return { columns, rows: [] };
+    return { columns, rows: rowsOf(errors, () =>
+      settingRows("Content preferences", orNull(itemGet(settings, "Content Preferences", "Contentvoorkeuren")))
+        .concat(settingRows("Interests", orNull(itemGet(settings, "Interests", "Interesses"))))) };
   },
 
-  follower_to_df(src, errors) {
-    return dateUser(src, errors, () => getFirst(src.kind === "json" ? src.data : null, [ACTIVITY, "Follower List", "FansList"], ["Profile And Settings", "Follower", "FansList"]), "Volger.txt", "Follower.txt", ["UserName", "User Name", "Gebruikersnaam", "Username"]);
+  favorite_hashtags_to_df(src, errors) {
+    const columns = ["Date", "Link"];
+    if (src.kind !== "json") return { columns, rows: [] };
+    let items = getFirst(src.data, ["Likes and Favorites", "Favorite Hashtags", "FavoriteHashtagList"], [ACTIVITY, "Favorite Hashtags", "FavoriteHashtagList"]);
+    if (absent(items)) items = findKey(src.data, "FavoriteHashtagList");
+    const list = listItems(items);
+    if (!list || list.length === 0) return { columns, rows: [] };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "Link", "HashtagLink", "Name")])) };
   },
 
-  following_to_df(src, errors) {
-    return dateUser(src, errors, () => getFirst(src.kind === "json" ? src.data : null, [ACTIVITY, ["Following List", "Following"], "Following"], ["Profile And Settings", "Following", "Following"]), "Volgend.txt", "Following.txt", ["UserName", "User Name", "Gebruikersnaam", "Username"]);
+  screen_time_to_df(src, errors) {
+    const columns = ["Setting", "Value"];
+    const settings = settingsMap(src);
+    if (Object.keys(settings).length === 0) return { columns, rows: [] };
+    return { columns, rows: rowsOf(errors, () =>
+      settingRows("", orNull(itemGet(settings, "ScreenTime", "Screen Time", "Schermtijd"))).map((r) => [r[1], r[2]])) };
   },
 
-  like_list_to_df(src, errors) {
-    return dateLink(src, errors, () => getFirst(src.kind === "json" ? src.data : null, [ACTIVITY, "Like List", "ItemFavoriteList"], ["Likes and Favorites", "Like List", "ItemFavoriteList"]), "Likelijst.txt", "Like List.txt");
+  block_list_to_df(src, errors) {
+    const columns = ["Date", "UserName"];
+    if (src.kind !== "json") return { columns, rows: [] };
+    let items = getFirst(src.data, [["Profile And Settings", "App Settings", "Profile"], ["Block List", "Blocklist"], "BlockList"]);
+    if (absent(items)) items = findKey(src.data, "BlockList");
+    const list = listItems(items);
+    if (!list || list.length === 0) return { columns, rows: [] };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "UserName", "User Name", "Username")])) };
   },
 
-  comments_to_df(src, errors) {
-    const columns = ["Date", "Comment", "Photo", "Url"];
-    const items = src.kind === "json" ? listItems(get(src.data, "Comment", "Comments", "CommentsList")) : txtItems(src, "Reacties.txt", "Comments.txt");
-    if (!items) return { columns, rows: [] };
-    // Link keys verified on real exports, 2026-09: JSON "originalPostUrl", English TXT
-    // "Original Post Link", Dutch TXT "Link naar origineel bericht". The photo is verified
-    // in JSON only ("photo"); no TXT export with a comment photo has been seen, so "Photo"
-    // and "Foto" are unverified guesses for TXT. TXT exports also carry a separate
-    // "Sticker" field, which is deliberately not read.
-    return { columns, rows: rowsOf(errors, () => items.map((item) => [itemDate(item, errors), itemGet(item, "Comment", "Reactie"), itemGet(item, "Photo", "Foto"), itemGet(item, "Url", "Link", "originalPostUrl", "Original Post Link", "Link naar origineel bericht")])) };
+  // The IP field is never read (additional_data_info.docx).
+  login_history_to_df(src, errors) {
+    const columns = ["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"];
+    if (src.kind !== "json") return { columns, rows: [] };
+    let items = getFirst(src.data, [ACTIVITY, "Login History", "LoginHistoryList"]);
+    if (absent(items)) items = findKey(src.data, "LoginHistoryList");
+    const list = listItems(items);
+    if (!list || list.length === 0) return { columns, rows: [] };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "DeviceModel"), itemGet(item, "DeviceSystem"), itemGet(item, "NetworkType"), itemGet(item, "Carrier")])) };
   },
 };
-
-function dateLink(src: Source, errors: Counter, json: () => unknown, nl: string, en: string) {
-  const columns = ["Date", "Link"];
-  const items = src.kind === "json" ? listItems(json()) : txtItems(src, nl, en);
-  if (!items) return { columns, rows: [] };
-  return { columns, rows: rowsOf(errors, () => items.map((item) => [itemDate(item, errors), itemGet(item, "Link")])) };
-}
-
-function dateUser(src: Source, errors: Counter, json: () => unknown, nl: string, en: string, userKeys: string[]) {
-  const columns = ["Date", "UserName"];
-  const items = src.kind === "json" ? listItems(json()) : txtItems(src, nl, en);
-  if (!items) return { columns, rows: [] };
-  return { columns, rows: rowsOf(errors, () => items.map((item) => [itemDate(item, errors), itemGet(item, ...userKeys)])) };
-}
 
 export function extractUsername(exp: Export): string | null {
   let v: unknown;

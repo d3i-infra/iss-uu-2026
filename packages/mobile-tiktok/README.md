@@ -51,7 +51,7 @@ Safari 16.4.
 | `src/archive.ts` | Opens the export zip with fflate, detects JSON or TXT and the language, inflates only the wanted members. |
 | `src/txt.ts` | Port of the desktop TXT export parser. |
 | `src/lookup.ts`, `src/timestamps.ts`, `src/redact.ts` | Nested lookup, timestamp conversion to Amsterdam time, email and own-username redaction. |
-| `src/config.ts`, `src/extract.ts` | The shared table config and the seven extractors, ported from `platforms/tiktok.py`. |
+| `src/config.ts`, `src/extract.ts` | The shared table config and the eight extractors, ported from `platforms/tiktok.py`. |
 | `src/review/state.ts` | Review state: deletions with undo, search, selection, pages of 25. |
 | `src/review/screens.ts`, `src/text.ts`, `src/styles.css` | Every screen as plain DOM, English and Dutch strings. |
 | `src/fonts/` | Nunito and Nunito Sans, copied from `feldspar` so the phone renders in the same faces as the desktop (`OFL.txt` is their licence). |
@@ -147,13 +147,14 @@ zone database; the two agree for every date since 1996.
 ### Extractor
 
 The same loop over the same config, the same extractor names, empty tables dropped.
-The desktop and mobile table sets are identical: seven tables driven by the shared
-config. The desktop sorts each dated table newest-first, but pandas keeps
+The desktop and mobile table sets are identical: eight tables driven by the shared
+config (username, activity summary, posts, content preferences, favorite hashtags,
+screen time, blocked accounts, activity sessions). The desktop sorts each dated table newest-first, but pandas keeps
 the original index labels and the consent screen reads rows by label, so participants
 see and donate export order on both sides; the phone does not sort. Extraction runs on
 the main thread and yields to the browser between tables, where the desktop runs in a
 worker. Extraction error counts stay internal on the phone; the desktop logs a
-count-only summary to the host. The free-text column (`Comment`) has email addresses
+count-only summary to the host. The free-text column (`Title`, the post caption) has email addresses
 replaced by `[email]` and the participant's own
 username, when the export carries a profile, replaced by `[user]`; the desktop TikTok
 flow does no redaction.
@@ -170,12 +171,12 @@ the desktop pages 7, and its outer pagination arrows go to the first and last pa
 where the desktop's jump ten. Search is a
 case-insensitive substring test on every cell; the desktop builds a regular expression.
 The phone shows one table at a time in config order; the desktop shows one table at a
-time in title order. The phone shows the over-time figure on the watch-history table,
+time in title order. The phone shows the over-time figures on the posts and activity-sessions tables,
 driven by the same shared config as the desktop's visualizations, but has no cell
 tooltip and no show/hide-table toggle. The phone draws bars where the desktop draws an
 area, zero-fills empty buckets, buckets by week under a year and by month above it (the
-desktop's ladder differs outside one to two and a half years), and the desktop's
-comments wordcloud is not reproduced on the phone. The payload is byte-identical to the
+desktop's ladder differs outside one to two and a half years), and the phone has
+no wordcloud. The payload is byte-identical to the
 desktop's:
 every table in config order, every non-deleted row keyed by the raw column names, and
 a "deleted row count" string per table, whatever the screen was showing.

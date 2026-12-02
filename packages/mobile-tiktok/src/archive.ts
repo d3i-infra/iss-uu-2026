@@ -24,15 +24,8 @@ const JSON_FILES = ["user_data_tiktok.json", "user_data.json"];
 // Profile files carry the username for redaction. Mirrors the filenames in
 // packages/python/port/platforms/tiktok.py per extractor.
 export const TXT_FILES: { nl: string[]; en: string[] } = {
-  nl: [
-    "Samenvatting van activiteit.txt", "Kijkgeschiedenis.txt", "Favoriete video's.txt",
-    "Volger.txt", "Volgend.txt", "Likelijst.txt", "Reacties.txt", "Profielinformatie.txt",
-  ],
-  en: [
-    "Activity Summary.txt", "Watch History.txt", "Favorite Videos.txt",
-    "Follower.txt", "Following.txt", "Like List.txt", "Comments.txt",
-    "Profile Information.txt",
-  ],
+  nl: ["Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"],
+  en: ["Activity Summary.txt", "Profile Information.txt", "Settings.txt"],
 };
 
 // Language is detected only from files the app reads: a TXT export that holds

@@ -10,20 +10,21 @@ import pytest
 
 from extractor_integration_helpers import ExtractorSpec, find_fixture, make_reader
 from port.platforms.tiktok import (
-    DDP_CATEGORIES, activity_summary_to_df, watch_history_to_df, favorite_videos_to_df,
-    follower_to_df, following_to_df, like_list_to_df, comments_to_df,
+    DDP_CATEGORIES, username_to_df, activity_summary_to_df, posts_to_df, content_preferences_to_df,
+    favorite_hashtags_to_df, screen_time_to_df, block_list_to_df, login_history_to_df,
 )
 from port.helpers.validate import ValidateInput, validate_zip
 from pathlib import Path
 
 SPECS = [
+    ExtractorSpec(name="username_to_df", extractor=username_to_df),
     ExtractorSpec(name="activity_summary_to_df", extractor=activity_summary_to_df),
-    ExtractorSpec(name="watch_history_to_df", extractor=watch_history_to_df),
-    ExtractorSpec(name="favorite_videos_to_df", extractor=favorite_videos_to_df),
-    ExtractorSpec(name="follower_to_df", extractor=follower_to_df),
-    ExtractorSpec(name="following_to_df", extractor=following_to_df),
-    ExtractorSpec(name="like_list_to_df", extractor=like_list_to_df),
-    ExtractorSpec(name="comments_to_df", extractor=comments_to_df),
+    ExtractorSpec(name="posts_to_df", extractor=posts_to_df),
+    ExtractorSpec(name="content_preferences_to_df", extractor=content_preferences_to_df),
+    ExtractorSpec(name="favorite_hashtags_to_df", extractor=favorite_hashtags_to_df),
+    ExtractorSpec(name="screen_time_to_df", extractor=screen_time_to_df),
+    ExtractorSpec(name="block_list_to_df", extractor=block_list_to_df),
+    ExtractorSpec(name="login_history_to_df", extractor=login_history_to_df),
 ]
 
 @pytest.fixture(scope="module")

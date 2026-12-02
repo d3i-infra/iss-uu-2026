@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TikTok try-out</title>
+<!--
+  Try-out host for the mobile-tiktok task on the GitHub Pages site. It plays
+  Next's part of the host protocol (as packages/mobile-tiktok/public/fake-host.html
+  does for the flow tests): live-init over a MessageChannel, DonateSuccess for
+  every donation, which it keeps in memory only and never sends anywhere.
+  The task itself is the unmodified release build in ./app/.
+-->
+<style>
+  :root { --warn-bg: #ffefdc; --warn-line: #f28d15; --text: #222222; --bg: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
+  .banner { background: var(--warn-bg); border-bottom: 2px solid var(--warn-line); padding: 8px 16px; font-size: 15px; line-height: 1.45; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+  .banner a { color: inherit; white-space: nowrap; }
+  .frame { max-width: 960px; margin: 0 auto; }
+  iframe { display: block; width: 100%; border: 0; }
+  .done { display: none; max-width: 640px; margin: 24px auto 48px; padding: 16px; font-size: 17px; line-height: 1.55; background: var(--warn-bg); border: 2px solid var(--warn-line); border-radius: 8px; }
+  .done h1 { font-size: 26px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="banner" role="note">
+  <span><strong>Test version</strong>, for trying out only. Nothing you upload is sent or stored. The real study runs on Next.</span>
+  <a href="../">← Choose another platform</a>
+</div>
+<div class="frame"><iframe id="app" src="./app/index.html" title="TikTok data donation task" style="visibility:hidden"></iframe></div>
+<div class="done" id="done">
+  <h1>Done: this is where the task ends</h1>
+  <p id="done-text"></p>
+  <p>In the real study, Next takes over from here. <a href="./">Try again</a> or <a href="../">choose another platform</a>.</p>
+</div>
+<script>
+(function () {
+  var iframe = document.getElementById("app");
+  var channel = null;
+
+  function reply(msg) { if (channel) channel.port1.postMessage(msg); }
+
+  function onAppLoaded() {
+    channel = new MessageChannel();
+    channel.port1.onmessage = function (e) { handle(e.data || {}); };
+    iframe.contentWindow.postMessage({ action: "live-init", locale: "nl" }, "*", [channel.port2]);
+  }
+
+  iframe.addEventListener("load", function () {
+    if (channel) return;
+    onAppLoaded();
+  });
+
+  window.addEventListener("message", function (event) {
+    var data = event.data || {};
+    if (data.action === "resize") {
+      iframe.style.height = data.height + "px";
+    } else if (data.action === "app-loaded") {
+      onAppLoaded();
+    }
+  });
+
+  function finish(code) {
+    var text = code === 0
+      ? "The task finished normally (donated or declined). Nothing was sent: this test page answered the donation itself."
+      : "The task stopped early (exit code " + code + "). In the real study the participant would return to Next.";
+    document.getElementById("done-text").textContent = text;
+    var done = document.getElementById("done");
+    done.style.display = "block";
+    done.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function handle(data) {
+    var type = data.__type__;
+    if (type === "CommandSystemEvent" && data.name === "initialized") {
+      iframe.style.visibility = "visible";
+    } else if (type === "CommandSystemDonate") {
+      setTimeout(function () { reply({ __type__: "DonateSuccess", key: data.key, status: 200 }); }, 300);
+    } else if (type === "CommandSystemExit") {
+      finish(data.code);
+    }
+  }
+})();
+</script>
+</body>
+</html>

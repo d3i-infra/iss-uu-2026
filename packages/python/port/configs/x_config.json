@@ -1,0 +1,147 @@
+{
+  "platform_info": {
+    "name": "X",
+    "filetypes": [
+      "zip"
+    ],
+    "languages": [
+      "en",
+      "nl"
+    ],
+    "description": "Handles the X (Twitter) archive zip. Reads only data/account.js (username and creation date) and data/tweets*.js (the participant's posts).",
+    "time_last_tested": "02-12-2026"
+  },
+  "tables": [
+    {
+      "id": "x_account",
+      "title": {
+        "en": "Your account",
+        "nl": "Je account"
+      },
+      "description": {
+        "en": "Your X username and the date you created your account.",
+        "nl": "Je X-gebruikersnaam en de datum waarop je je account hebt aangemaakt."
+      },
+      "headers": {
+        "Username": {
+          "en": "Username",
+          "nl": "Gebruikersnaam"
+        },
+        "Created": {
+          "en": "Account created",
+          "nl": "Account aangemaakt"
+        }
+      },
+      "extractor": "account_to_df",
+      "documentation": {
+        "summary": "The participant's X username and the date the account was created (one row).",
+        "source_file": "data/account.js",
+        "columns": {
+          "Username": "The participant's X username (handle).",
+          "Created": "Timestamp of when the account was created."
+        }
+      }
+    },
+    {
+      "id": "x_tweets",
+      "title": {
+        "en": "Your posts",
+        "nl": "Je posts"
+      },
+      "description": {
+        "en": "Posts, replies and reposts you made on X, with the media you attached.",
+        "nl": "Posts, antwoorden en reposts die je op X hebt geplaatst, met de media die je hebt toegevoegd."
+      },
+      "headers": {
+        "Date": {
+          "en": "Date",
+          "nl": "Datum en tijd"
+        },
+        "Type": {
+          "en": "Type",
+          "nl": "Soort"
+        },
+        "Text": {
+          "en": "Text",
+          "nl": "Tekst"
+        },
+        "ReplyTo": {
+          "en": "Reply to",
+          "nl": "Antwoord op"
+        },
+        "Hashtags": {
+          "en": "Hashtags",
+          "nl": "Hashtags"
+        },
+        "Media": {
+          "en": "Media",
+          "nl": "Media"
+        },
+        "Likes": {
+          "en": "Likes",
+          "nl": "Likes"
+        },
+        "Reposts": {
+          "en": "Reposts",
+          "nl": "Reposts"
+        },
+        "Id": {
+          "en": "Post id",
+          "nl": "Post-id"
+        }
+      },
+      "visualizations": [
+        {
+          "title": {
+            "en": "Posts over time",
+            "nl": "Posts in de loop van de tijd"
+          },
+          "type": "area",
+          "group": {
+            "column": "Date",
+            "dateFormat": "auto",
+            "label": {
+              "en": "Date",
+              "nl": "Datum"
+            }
+          },
+          "values": [
+            {
+              "aggregate": "count",
+              "addZeroes": true,
+              "label": {
+                "en": "Number of posts",
+                "nl": "Aantal posts"
+              }
+            }
+          ]
+        },
+        {
+          "title": {
+            "en": "Most common words in your posts",
+            "nl": "Meest voorkomende woorden in je posts"
+          },
+          "type": "wordcloud",
+          "textColumn": "Text",
+          "tokenize": true
+        }
+      ],
+      "extractor": "tweets_to_df",
+      "documentation": {
+        "summary": "Each row is one post (tweet), reply or repost by the participant.",
+        "source_file": "data/tweets.js (and tweets-partN.js)",
+        "columns": {
+          "Date": "Timestamp of when the post was made.",
+          "Type": "Post, Reply or Repost.",
+          "Text": "Full text of the post, with email addresses replaced by [email].",
+          "ReplyTo": "Username of the account replied to, if a reply.",
+          "Hashtags": "Hashtags used in the post.",
+          "Media": "URLs of the photos/videos attached to the post (the files in data/tweets_media).",
+          "Likes": "Number of likes the post received.",
+          "Reposts": "Number of times the post was reposted.",
+          "Id": "X id of the post."
+        }
+      }
+    }
+  ]
+}

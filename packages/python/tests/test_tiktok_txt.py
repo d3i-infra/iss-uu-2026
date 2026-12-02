@@ -14,8 +14,9 @@ from port.platforms.tiktok import (
     _is_empty_sentinel,
     _item_get,
     _parse_tiktok_txt,
-    comments_to_df,
-    follower_to_df,
+    content_preferences_to_df,
+    screen_time_to_df,
+    username_to_df,
 )
 
 
@@ -59,19 +60,6 @@ def test_dutch_comment_record_parses_with_the_link_key():
     assert parsed["Link naar origineel bericht"] == "https://www.tiktok.com/@x/video/1"
 
 
-def test_comments_to_df_fills_url_for_dutch_txt():
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("TikTok/Reacties/Reacties.txt",
-                   "Datum: 2026-05-02 10:09:50 UTC\nReactie: hoi\nSticker: N.v.t.\nLink naar origineel bericht: https://www.tiktok.com/@x/video/1\n")
-    buf.seek(0)
-    validation = validate_zip(DDP_CATEGORIES, buf)
-    buf.seek(0)
-    errors = Counter()
-    df = comments_to_df(ZipArchiveReader(buf, validation.archive_members, errors), errors, validation)
-    assert list(df["Url"]) == ["https://www.tiktok.com/@x/video/1"]
-
-
 def _extract(extractor, member: str, text: str):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -83,16 +71,28 @@ def _extract(extractor, member: str, text: str):
     return extractor(ZipArchiveReader(buf, validation.archive_members, errors), errors, validation)
 
 
-def test_follower_username_is_read_from_english_txt():
-    # Real English TXT exports (2026-08) write "Username:" in Following.txt;
-    # Follower.txt is the same record shape.
-    df = _extract(follower_to_df, "TikTok/Profile and Settings/Follower.txt",
-                  "Date: 2026-05-02 10:09:50 UTC\nUsername: fan_one\n")
-    assert list(df["UserName"]) == ["fan_one"]
+def test_username_is_read_from_english_txt():
+    df = _extract(username_to_df, "TikTok/Profile and Settings/Profile Information.txt",
+                  "Username: synth_user\nNickname: Synth\n")
+    assert list(df["Username"]) == ["synth_user"]
 
 
-def test_refuted_dutch_link_guess_is_not_read():
-    # No export writes this key; the verified one is "Link naar origineel bericht".
-    df = _extract(comments_to_df, "TikTok/Reacties/Reacties.txt",
-                  "Datum: 2026-05-02 10:09:50 UTC\nReactie: hoi\nOriginele link naar bericht: https://www.tiktok.com/@x/video/1\n")
-    assert list(df["Url"]) == [""]
+def test_username_is_read_from_dutch_txt():
+    df = _extract(username_to_df, "TikTok/Profiel en instellingen/Profielinformatie.txt",
+                  "Gebruikersnaam: synth_user\nBijnaam: Synth\n")
+    assert list(df["Username"]) == ["synth_user"]
+
+
+def test_content_preferences_are_read_from_english_settings_txt():
+    df = _extract(content_preferences_to_df, "TikTok/Profile and Settings/Settings.txt",
+                  "Private Account: Off\n\nContent Preferences:\n"
+                  "Keyword filters for videos in For You feed: [cats, dogs]\n")
+    assert df.values.tolist() == [
+        ["Content preferences", "Keyword filters for videos in For You feed", "cats, dogs"],
+    ]
+
+
+def test_screen_time_is_empty_when_the_settings_txt_has_none():
+    df = _extract(screen_time_to_df, "TikTok/Profile and Settings/Settings.txt",
+                  "Private Account: Off\n")
+    assert df.empty

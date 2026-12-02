@@ -2,6 +2,15 @@ import { Screens, ScreenHandlers } from "./screens";
 import { ReviewState } from "./state";
 import type { Table } from "../extract";
 
+// These tests exercise the review UI, not the study's table set: they run
+// against a fixed two-table config (watch history with its over-time chart,
+// and comments) so a change to tiktok_config.json never rewrites UI tests.
+vi.mock("../config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../config")>();
+  const fixture = (await import("./screens.test-config.json")).default as unknown as { tables: typeof actual.TABLES };
+  return { ...actual, TABLES: fixture.tables };
+});
+
 function handlers(): ScreenHandlers & { calls: string[] } {
   const calls: string[] = [];
   const h = {} as ScreenHandlers & { calls: string[] };

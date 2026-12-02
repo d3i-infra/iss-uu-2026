@@ -9,37 +9,73 @@ function jsonExport(data: unknown): Export { return { kind: "json", data }; }
 function txtExport(language: "en" | "nl", files: { [k: string]: string }): Export { return { kind: "txt", language, files }; }
 function counter() { const errors: { [k: string]: number } = {}; return { errors, add: (k: string) => { errors[k] = (errors[k] || 0) + 1; } }; }
 
-test("watch history from JSON keeps export order and Amsterdam time", () => {
-  const exp = jsonExport({ "Your Activity": { "Watch History": { VideoList: [
-    { Date: "2024-11-27 07:28:28", Link: "https://a" },
-    { Date: "2024-11-28 07:28:28", Link: "https://b" },
-  ] } } });
-  const t = extractTable("tiktok_watch_history", exp, counter());
-  expect(t.columns).toEqual(["Date", "Link"]);
-  expect(t.rows).toEqual([["2024-11-27 08:28:28", "https://a"], ["2024-11-28 08:28:28", "https://b"]]);
+test("posts from JSON combine posts, deleted posts and reposts in export order, Amsterdam time", () => {
+  const exp = jsonExport({
+    Post: {
+      Posts: { VideoList: [{ Date: "2024-11-27 07:28:28", Link: "https://a", Title: "t", Likes: 3, WhoCanView: "Everyone", Location: "x" }] },
+      "Recently Deleted Posts": { PostList: [{ Date: "2024-11-28 07:28:28", Link: "https://b" }] },
+    },
+    "Your Activity": { Reposts: { RepostList: [{ Date: "2024-11-29 07:28:28", Link: "https://c" }] } },
+  });
+  const t = extractTable("tiktok_posts", exp, counter());
+  expect(t.columns).toEqual(["Date", "Type", "Title", "Link", "Likes", "WhoCanView"]);
+  expect(t.rows).toEqual([
+    ["2024-11-27 08:28:28", "Post", "t", "https://a", "3", "Everyone"],
+    ["2024-11-28 08:28:28", "Recently deleted post", "", "https://b", "", ""],
+    ["2024-11-29 08:28:28", "Repost", "", "https://c", "", ""],
+  ]);
 });
 
-test("watch history from TXT (nl) via the parser", () => {
-  const exp = txtExport("nl", { "Kijkgeschiedenis.txt": "Date: 2024-11-27 07:28:28 UTC\nLink: https://a\n\nDate: 2024-11-28 07:28:28 UTC\nLink: https://b\n" });
-  expect(extractTable("tiktok_watch_history", exp, counter()).rows).toEqual([["2024-11-27 08:28:28", "https://a"], ["2024-11-28 08:28:28", "https://b"]]);
-});
-
-test("a single TXT record still yields one row", () => {
-  const exp = txtExport("en", { "Watch History.txt": "Date: 2024-11-27 07:28:28 UTC\nLink: https://a\n" });
-  expect(extractTable("tiktok_watch_history", exp, counter()).rows).toEqual([["2024-11-27 08:28:28", "https://a"]]);
+test("posts are JSON-only: a TXT export yields none", () => {
+  const exp = txtExport("en", { "Settings.txt": "Private Account: Off\n" });
+  expect(extractTable("tiktok_posts", exp, counter()).rows).toEqual([]);
 });
 
 test("missing section is an empty table without error", () => {
   const c = counter();
-  expect(extractTable("tiktok_watch_history", jsonExport({}), c).rows).toEqual([]);
+  expect(extractTable("tiktok_login_history", jsonExport({}), c).rows).toEqual([]);
   expect(c.errors).toEqual({});
 });
 
 test("a non-record item is an error and an empty table", () => {
   const c = counter();
-  const exp = jsonExport({ "Your Activity": { "Watch History": { VideoList: ["oops"] } } });
-  expect(extractTable("tiktok_watch_history", exp, c).rows).toEqual([]);
+  const exp = jsonExport({ "Your Activity": { "Login History": { LoginHistoryList: ["oops"] } } });
+  expect(extractTable("tiktok_login_history", exp, c).rows).toEqual([]);
   expect(Object.keys(c.errors).length).toBe(1);
+});
+
+test("login history never carries the IP address", () => {
+  const exp = jsonExport({ "Your Activity": { "Login History": { LoginHistoryList: [
+    { Date: "2024-01-01 00:00:00", IP: "203.0.113.7", DeviceModel: "iPhone", DeviceSystem: "iOS", NetworkType: "Wi-Fi", Carrier: "KPN" },
+  ] } } });
+  const t = extractTable("tiktok_login_history", exp, counter());
+  expect(t.columns).toEqual(["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"]);
+  expect(JSON.stringify(t.rows)).not.toContain("203.0.113.7");
+});
+
+test("content preferences, interests and screen time come from SettingsMap wherever it sits", () => {
+  const exp = jsonExport({ "App Settings": { Settings: { SettingsMap: {
+    "Content Preferences": { "Keyword filters for videos in For You feed": ["cats", "dogs"] },
+    Interests: ["Sports"],
+    ScreenTime: { "Daily Screen Time": "Off" },
+  } } } });
+  expect(extractTable("tiktok_content_preferences", exp, counter()).rows).toEqual([
+    ["Content preferences", "Keyword filters for videos in For You feed", "cats, dogs"],
+    ["Interests", "", "Sports"],
+  ]);
+  expect(extractTable("tiktok_screen_time", exp, counter()).rows).toEqual([["Daily Screen Time", "Off"]]);
+});
+
+test("content preferences from an English Settings.txt", () => {
+  const exp = txtExport("en", { "Settings.txt": "Private Account: Off\n\nContent Preferences:\nKeyword filters for videos in For You feed: [cats, dogs]\n" });
+  expect(extractTable("tiktok_content_preferences", exp, counter()).rows).toEqual([
+    ["Content preferences", "Keyword filters for videos in For You feed", "cats, dogs"],
+  ]);
+});
+
+test("username table from JSON and from a Dutch TXT profile", () => {
+  expect(extractTable("tiktok_username", jsonExport({ Profile: { "Profile Info": { ProfileMap: { userName: " alice " } } } }), counter()).rows).toEqual([["alice"]]);
+  expect(extractTable("tiktok_username", txtExport("nl", { "Profielinformatie.txt": "Gebruikersnaam: dave\n" }), counter()).rows).toEqual([["dave"]]);
 });
 
 test("activity summary uses Dutch labels and priority keys", () => {
@@ -67,48 +103,22 @@ test("activity summary labels are informal (je/jouw): the participants are sixte
   expect(formal).toEqual([]);
 });
 
-test("comments redact emails and the username", () => {
+test("post captions redact emails and the username", () => {
   const exp = jsonExport({
     "Profile And Settings": { "Profile Info": { ProfileMap: { userName: "alice" } } },
-    Comment: { Comments: { CommentsList: [{ Date: "2024-01-01 00:00:00", Comment: "hi alice, mail a@b.io", Photo: "", Url: "https://x" }] } },
+    Post: { Posts: { VideoList: [{ Date: "2024-01-01 00:00:00", Title: "hi alice, mail a@b.io", Link: "https://x" }] } },
   });
   const r = runExtraction(exp);
-  const comments = r.tables.filter((t) => t.id === "tiktok_comments")[0];
-  expect(comments.rows).toEqual([["2024-01-01 01:00:00", "hi [user], mail [email]", "", "https://x"]]);
-});
-
-test("Dutch TXT comments carry the post link", () => {
-  const exp = txtExport("nl", { "Reacties.txt": "Datum: 2026-05-02 10:09:50 UTC\nReactie: hoi\nSticker: N.v.t.\nLink naar origineel bericht: https://www.tiktok.com/@x/video/1\n" });
-  const rows = extractTable("tiktok_comments", exp, counter()).rows;
-  expect(rows).toEqual([["2026-05-02 12:09:50", "hoi", "", "https://www.tiktok.com/@x/video/1"]]);
-});
-
-test("English TXT followers carry the username", () => {
-  // Real English TXT exports write "Username:", not "UserName:".
-  const exp = txtExport("en", { "Follower.txt": "Date: 2026-05-02 10:09:50 UTC\nUsername: fan_one\n" });
-  expect(extractTable("tiktok_follower", exp, counter()).rows).toEqual([["2026-05-02 12:09:50", "fan_one"]]);
-});
-
-test("Dutch TXT comments do not read the Sticker field as the photo", () => {
-  // TXT exports carry a Sticker field; JSON exports show it is a field of its
-  // own, next to photo and video. Stickers are not part of this study.
-  const exp = txtExport("nl", { "Reacties.txt": "Datum: 2026-05-02 10:09:50 UTC\nReactie: hoi\nSticker: https://s/1\nLink naar origineel bericht: https://www.tiktok.com/@x/video/1\n" });
-  const rows = extractTable("tiktok_comments", exp, counter()).rows;
-  expect(rows).toEqual([["2026-05-02 12:09:50", "hoi", "", "https://www.tiktok.com/@x/video/1"]]);
-});
-
-test("the refuted Dutch link guess is no longer read", () => {
-  const exp = txtExport("nl", { "Reacties.txt": "Datum: 2026-05-02 10:09:50 UTC\nReactie: hoi\nOriginele link naar bericht: https://www.tiktok.com/@x/video/1\n" });
-  const rows = extractTable("tiktok_comments", exp, counter()).rows;
-  expect(rows).toEqual([["2026-05-02 12:09:50", "hoi", "", ""]]);
+  const posts = r.tables.filter((t) => t.id === "tiktok_posts")[0];
+  expect(posts.rows).toEqual([["2024-01-01 01:00:00", "Post", "hi [user], mail [email]", "https://x", "", ""]]);
 });
 
 test("runExtraction drops empty tables and keeps config order", () => {
   const exp = jsonExport({
-    "Likes and Favorites": { "Like List": { ItemFavoriteList: [{ Date: "2024-01-01 00:00:00", Link: "l" }] } },
-    "Your Activity": { "Watch History": { VideoList: [{ Date: "2024-01-01 00:00:00", Link: "l" }] } },
+    "Likes and Favorites": { "Favorite Hashtags": { FavoriteHashtagList: [{ Date: "2024-01-01 00:00:00", Link: "l" }] } },
+    "Profile And Settings": { "Block List": { BlockList: [{ Date: "2024-01-01 00:00:00", UserName: "u" }] } },
   });
-  expect(runExtraction(exp).tables.map((t) => t.id)).toEqual(["tiktok_watch_history", "tiktok_like_list"]);
+  expect(runExtraction(exp).tables.map((t) => t.id)).toEqual(["tiktok_favorite_hashtags", "tiktok_block_list"]);
 });
 
 test("a dropped section is ignored, not extracted", () => {
@@ -134,8 +144,8 @@ test("runExtractionAsync yields once between tables and matches the sync result"
   expect(got.errors).toEqual(want.errors);
 });
 
-test("the watch-history config carries one over-time chart", () => {
-  const wh = TABLES.filter((c) => c.id === "tiktok_watch_history")[0];
+test("the posts config carries one over-time chart", () => {
+  const wh = TABLES.filter((c) => c.id === "tiktok_posts")[0];
   const viz = wh.visualizations || [];
   expect(viz.length).toBe(1);
   expect(viz[0].type).toBe("area");

@@ -31,7 +31,8 @@
     "clean": "pnpm run --recursive clean && rm -rf node_modules",
     "release": "bash release.sh",
     "generate-config": "bash scripts/gen_port_config.sh",
-    "doctor": "bash scripts/doctor.sh"
+    "doctor": "bash scripts/doctor.sh",
+    "preview:pages": "bash scripts/preview/build.sh && echo 'Try-out site: http://localhost:8000/' && python3 -m http.server 8000 --directory preview"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

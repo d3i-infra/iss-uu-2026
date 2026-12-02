@@ -26,6 +26,7 @@ companions:
 
 ## Guidance
 
+- In iss-jisu-2026 this package is the **only** TikTok task, on phones and computers alike (decided 2026-12-02): `release.sh` builds no desktop TikTok bundle and rejects `VITE_PLATFORM=tiktok`, and the try-out site serves this app for TikTok. `tiktok_config.json` stays as this package's build input and `platforms/tiktok.py` as the parity reference `extract` is tested against; neither ships to participants.
 - Nothing but `app-loaded`, `initialized`, `resize` and fixed-vocabulary `CommandSystemLog` milestones may cross to the host before the participant presses Donate; the donated payload is the only thing that carries data, and an error report is a separately consented donation under the `error-report` key that carries a category, app version, user agent and timestamp, never a trace or a value from the archive.
 - Reject the picked file on `File.size` before reading a byte, refuse any zip member whose declared uncompressed size exceeds the per-member cap before inflating it, and detect the export format and language in `archive` before `extract` runs; a rejected file returns to the file picker, and exit 4 fires only when the participant stops.
 - Donate under `<session>-tiktok` with the session id generated on load, and resolve `host.donate` only on the host's `DonateSuccess`/`DonateError` reply for that key — no timeout, no synthetic result.
@@ -36,4 +37,4 @@ companions:
 
 ## Why
 
-The app runs on phones the Pyodide stack cannot reach, so the privacy boundaries, host-protocol contract and completion semantics that the Python records guarantee would silently lapse in this package unless restated for it; a breach here leaks participant data before consent, records a failed donation as a completion, or ships a bundle that never starts on the devices it exists for.
+The app was built for phones the Pyodide stack cannot reach, and this study uses it for every TikTok participant because it loads without Pyodide; so the privacy boundaries, host-protocol contract and completion semantics that the Python records guarantee would silently lapse in this package unless restated for it; a breach here leaks participant data before consent, records a failed donation as a completion, or ships a bundle that never starts on the devices it exists for.

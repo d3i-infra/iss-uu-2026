@@ -6,6 +6,7 @@ import { QuestionnaireFactory } from "./components/questionnaire/factory"
 import { RetryPromptFactory } from "./components/retry_prompt/factory"
 import { NoticeFactory } from "./components/notice/factory"
 import { normalizeLocale, DEFAULT_UI_LOCALE } from "./locale/policy"
+import { PreviewBanner } from "./preview/preview_banner"
 
 // DEV-gated query param: the Playwright e2e injection point. Production locale
 // comes only from mono's live-init (LiveBridge), never from the URL.
@@ -23,6 +24,7 @@ const previewLocale = isPreviewBuild ? "nl" : undefined
 function App() {
   return (
     <div className="App">
+      {isPreviewBuild && <PreviewBanner />}
       <ScriptHostComponent
         workerUrl="./py_worker.js"
         standalone={import.meta.env.DEV || isPreviewBuild}

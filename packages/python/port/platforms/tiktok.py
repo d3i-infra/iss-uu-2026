@@ -1,10 +1,17 @@
 """
 TikTok
 
-This module contains an example flow of a TikTok data donation study.
+This module contains the TikTok flow of the ISS Jisu 2026 data donation study.
+
+Extracted (see ``additional_data_info.docx``): the username, the activity summary,
+posts (posts, recently deleted posts, stories and reposts), content preferences and
+interests, favorite hashtags, screen time settings, blocked accounts, and activity
+sessions (login history, IP addresses removed).
 
 Assumptions:
 It handles DDPs in the English or Dutch language, either with filetype JSON or a compressed folder with TXT files.
+The JSON export carries every table; a TXT export carries only the username, the activity
+summary and the settings-based tables (content preferences, screen time).
 Archive recognition keys off the files the extractors read: any export holding at least one of them is accepted.
 
 Timestamps
@@ -35,8 +42,8 @@ Platform info::
         "name": "TikTok",
         "filetypes": ["json", "txt"],
         "languages": ["en", "nl"],
-        "description": "Handles DDPs in English and Dutch. For the JSON format, both user_data.json and user_data_tiktok.json are tried automatically. English DDPs in TXT format have not yet been tested. If you find anything wrong with the data donation flows, please report to datadonation@uu.nl and they will be fixed!",
-        "time_last_tested": "15-06-2026"
+        "description": "Handles DDPs in English and Dutch. Ask participants for the JSON format: it carries every table, TXT only the username, activity summary and settings. For the JSON format, both user_data.json and user_data_tiktok.json are tried automatically. If you find anything wrong with the data donation flows, please report to datadonation@uu.nl and they will be fixed!",
+        "time_last_tested": "not yet tested on a real export"
     }
 """
 
@@ -82,8 +89,7 @@ DDP_CATEGORIES = [
         ddp_filetype=DDPFiletype.TXT,
         language=Language.NL,
         known_files=[
-            "Samenvatting van activiteit.txt", "Kijkgeschiedenis.txt", "Favoriete video's.txt",
-            "Volger.txt", "Volgend.txt", "Likelijst.txt", "Reacties.txt", "Profielinformatie.txt",
+            "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
         ],
     ),
     DDPCategory(
@@ -91,8 +97,7 @@ DDP_CATEGORIES = [
         ddp_filetype=DDPFiletype.TXT,
         language=Language.EN,
         known_files=[
-            "Activity Summary.txt", "Watch History.txt", "Favorite Videos.txt", "Follower.txt",
-            "Following.txt", "Like List.txt", "Comments.txt", "Profile Information.txt",
+            "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
         ],
     )
 ]
@@ -314,9 +319,166 @@ def _parse_value(raw: str) -> Any:
     return s
 
 
+def _find_key(node: Any, key: str) -> Any:
+    """Return the value under *key* in the first dict holding it, searching nested
+    dicts depth-first. Lists are not descended into: the sections this module looks
+    up sit in the export's nested maps, never inside a record list, and skipping the
+    lists keeps the search off the (large) watch-history style record arrays."""
+    if not isinstance(node, dict):
+        return None
+    if key in node:
+        return node[key]
+    for value in node.values():
+        found = _find_key(value, key)
+        if found is not None:
+            return found
+    return None
+
+
+def _first_list(node: Any) -> list | None:
+    """Return *node* when it is a list, else the first list value of a dict.
+    TikTok wraps each section's records in a single-key map whose key name varies
+    between export versions (``VideoList``, ``PostList``, ...)."""
+    if isinstance(node, list):
+        return node
+    if isinstance(node, dict):
+        for value in node.values():
+            if isinstance(value, list):
+                return value
+    return None
+
+
+def _cell(value: Any) -> str:
+    """Write a settings value as one table cell: lists comma-joined, maps as
+    ``key: value`` pairs, absence as an empty string."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return ", ".join(_cell(v) for v in value)
+    if isinstance(value, dict):
+        return "; ".join(f"{k}: {_cell(v)}" for k, v in value.items())
+    return str(value)
+
+
+def _txt_parsed(reader: ZipArchiveReader, validation, nl_name: str, en_name: str) -> Any:
+    """Parse the TXT file for the export's language, or None when it is absent."""
+    if validation.current_ddp_category.language == Language.NL:
+        data = reader.raw(nl_name)
+    elif validation.current_ddp_category.language == Language.EN:
+        data = reader.raw(en_name)
+    else:
+        return None
+    if not data.found:
+        return None
+    return _parse_tiktok_txt(data.data)
+
+
+def _settings_map(reader: ZipArchiveReader, errors: Counter, validation) -> dict:
+    """Load ``Settings > SettingsMap`` (JSON) or the parsed ``Settings.txt`` (TXT)."""
+    try:
+        if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
+            settings = _find_key(_load_user_data(reader), "SettingsMap")
+        elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
+            settings = _txt_parsed(reader, validation, "Instellingen.txt", "Settings.txt")
+            # The TXT parser keys a section by its header line, colon included
+            # ("Content Preferences:"); drop it so both formats share key names.
+            if isinstance(settings, dict):
+                settings = {str(k).rstrip(":").strip(): v for k, v in settings.items()}
+        else:
+            return {}
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def _setting_rows(category: str, value: Any) -> list[tuple[str, str, str]]:
+    """One row per setting: a map gives one row per key, a list one row per item."""
+    if isinstance(value, dict):
+        return [(category, str(k), _cell(v)) for k, v in value.items()]
+    if isinstance(value, list):
+        return [(category, "", _cell(v)) for v in value]
+    if value is None or value == "":
+        return []
+    return [(category, "", _cell(value))]
+
+
 # ---------------------------------------------------------------------------
 # Extractor functions
 # ---------------------------------------------------------------------------
+
+def username_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract the participant's TikTok username.
+
+    Reads ``Profile > Profile Info > ProfileMap > userName`` from the TikTok
+    export JSON, or ``Profielinformatie.txt`` / ``Profile Information.txt`` in
+    case of a TXT export.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load JSON or TXT files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+    validation:
+        Validation results for the extracted data used to determine ddp type and language.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Username``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "The participant's TikTok username (one row).",
+          "source_file": "user_data_tiktok.json or user_data.json (Profile Info > ProfileMap)",
+          "columns": {
+            "Username": "The participant's TikTok username."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "tiktok_username",
+          "title": {"en": "Your username", "nl": "Je gebruikersnaam"},
+          "description": {
+            "en": "Your TikTok username.",
+            "nl": "Je TikTok-gebruikersnaam."
+          },
+          "headers": {
+            "Username": {"en": "Username", "nl": "Gebruikersnaam"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    try:
+        if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
+            profile = _get_first(
+                _load_user_data(reader),
+                (["Profile", "Profile And Settings"], ["Profile Info", "Profile Information"], "ProfileMap"),
+            )
+            if not isinstance(profile, dict):
+                profile = _find_key(_load_user_data(reader), "ProfileMap")
+        elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
+            profile = _txt_parsed(reader, validation, "Profielinformatie.txt", "Profile Information.txt")
+        else:
+            return out
+        if not isinstance(profile, dict):
+            return out
+        username = _item_get(profile, "userName", "UserName", "Username", "Gebruikersnaam")
+        if not isinstance(username, str) or not username.strip():
+            return out
+        out = pd.DataFrame([(username.strip(),)], columns=["Username"])  # pyright: ignore
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
 
 def activity_summary_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
     """Extract TikTok activity summary counts.
@@ -431,17 +593,17 @@ def activity_summary_to_df(reader: ZipArchiveReader, errors: Counter, validation
     return out
 
 
-def watch_history_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok video watch history.
+def posts_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract what the participant posted on TikTok.
 
-    Reads ``Activity > Video Browsing History > VideoList`` from the TikTok 
-    export JSON or from ``Kijkgeschiedenis.txt`` or ``Watch History.txt`` in 
-    case of a TXT export.
+    Reads ``Post > Posts``, ``Post > Recently Deleted Posts`` and ``Post > Story``
+    plus ``Your Activity > Reposts > RepostList`` from the TikTok export JSON.
+    Not available in TXT exports.
 
     Parameters
     ----------
     reader:
-        Archive reader used to load JSON or TXT files from the DDP zip.
+        Archive reader used to load JSON files from the DDP zip.
     errors:
         Mutable counter that accumulates error type counts encountered during
         extraction.  Updated in-place.
@@ -451,36 +613,44 @@ def watch_history_to_df(reader: ZipArchiveReader, errors: Counter, validation) -
     Returns
     -------
     pd.DataFrame
-        Columns: ``Date``, ``Link``.
+        Columns: ``Date``, ``Type``, ``Title``, ``Link``, ``Likes``, ``WhoCanView``.
         Empty DataFrame when the data is absent or parsing fails.
 
     Table documentation::
 
         {
-          "summary": "Each row represents one TikTok video the participant watched, including the date and video link.",
-          "source_file": "user_data_tiktok.json or user_data.json",
+          "summary": "Each row is one post, recently deleted post, story or repost by the participant.",
+          "source_file": "user_data_tiktok.json or user_data.json (Post; Your Activity > Reposts)",
           "columns": {
-            "Date": "Timestamp of when the video was watched.",
-            "Link": "URL of the watched TikTok video."
+            "Date": "Timestamp of when the item was posted or reposted.",
+            "Type": "Post, Recently deleted post, Story or Repost.",
+            "Title": "Caption of the post, if any.",
+            "Link": "URL of the video.",
+            "Likes": "Number of likes the post received, if reported.",
+            "WhoCanView": "Visibility setting of the post, if reported."
           }
         }
 
     Table config::
 
         {
-          "id": "tiktok_watch_history",
-          "title": {"en": "Watch history", "nl": "Kijkgeschiedenis"},
+          "id": "tiktok_posts",
+          "title": {"en": "Your posts and reposts", "nl": "Je posts en reposts"},
           "description": {
-            "en": "TikTok videos you have watched.",
-            "nl": "TikTok-video's die je hebt bekeken."
+            "en": "Videos and stories you posted, posts you recently deleted, and videos you reposted on TikTok.",
+            "nl": "Video's en verhalen die je hebt gepost, posts die je kort geleden hebt verwijderd en video's die je hebt gerepost op TikTok."
           },
           "headers": {
             "Date": {"en": "Date", "nl": "Datum en tijd"},
-            "Link": {"en": "Link", "nl": "URL"}
+            "Type": {"en": "Type", "nl": "Soort"},
+            "Title": {"en": "Caption", "nl": "Bijschrift"},
+            "Link": {"en": "Link", "nl": "URL"},
+            "Likes": {"en": "Likes", "nl": "Likes"},
+            "WhoCanView": {"en": "Who can view", "nl": "Wie kan het zien"}
           },
           "visualizations": [
             {
-              "title": {"en": "Videos watched over time", "nl": "Bekeken video's in de loop van de tijd"},
+              "title": {"en": "Posts over time", "nl": "Posts in de loop van de tijd"},
               "type": "area",
               "group": {
                 "column": "Date",
@@ -488,61 +658,49 @@ def watch_history_to_df(reader: ZipArchiveReader, errors: Counter, validation) -
                 "label": {"en": "Date", "nl": "Datum"}
               },
               "values": [
-                {"aggregate": "count", "addZeroes": true, "label": {"en": "Number of videos", "nl": "Aantal video's"}}
+                {"aggregate": "count", "addZeroes": true, "label": {"en": "Number of posts", "nl": "Aantal posts"}}
               ]
             }
           ]
         }
     """
     out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        try:
-            items = _get(
-                data,
-                ["Activity", "Your Activity"],
-                ["Video Browsing History", "Watch History"],
-                "VideoList",
-            )
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Kijkgeschiedenis.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Watch History.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-                
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    else:
-        return out    
+    if validation.current_ddp_category.ddp_filetype != DDPFiletype.JSON:
+        return out
     try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
+        data = _load_user_data(reader)
+        post_root = _get(data, ["Post", "Posts"])
+        sections: list[tuple[str, Any]] = []
+        if isinstance(post_root, dict):
+            sections += [
+                ("Post", post_root.get("Posts")),
+                ("Recently deleted post", post_root.get("Recently Deleted Posts")),
+                ("Story", _get_first(post_root, ("Story",), ("Stories",))),
+            ]
+        reposts = _get_first(data, (["Your Activity", "Activity"], "Reposts", "RepostList"))
+        if reposts is None:
+            reposts = _find_key(data, "RepostList")
+        sections.append(("Repost", reposts))
+
+        rows = []
+        for kind, node in sections:
+            items = _first_list(node)
+            if not items:
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                rows.append((
+                    _item_date(item, errors),
+                    kind,
+                    _item_get(item, "Title", "Description"),
+                    _item_get(item, "Link", "VideoLink", "Url"),
+                    _cell(_item_get(item, "Likes", "LikesCount")),
+                    _cell(_item_get(item, "WhoCanView")),
+                ))
+        if not rows:
             return out
-        rows = [(_item_date(item, errors), _item_get(item, "Link")) for item in items]
-        out = pd.DataFrame(rows, columns=["Date", "Link"])  # pyright: ignore
+        out = pd.DataFrame(rows, columns=["Date", "Type", "Title", "Link", "Likes", "WhoCanView"])  # pyright: ignore
         out = out.sort_values("Date", ascending=False)
     except Exception as e:
         logger.error("Exception caught: %s", e)
@@ -550,17 +708,83 @@ def watch_history_to_df(reader: ZipArchiveReader, errors: Counter, validation) -
     return out
 
 
-def favorite_videos_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok favorite videos.
+def content_preferences_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract TikTok content preferences and interests.
 
-    Reads ``Activity > Favorite Videos > FavoriteVideoList`` from the TikTok
-    export JSON or from ``Favoriete video's.txt`` or ``Favorite Videos.txt`` in
-    case of a TXT export.
+    Reads ``Content Preferences`` and ``Interests`` from ``Settings > SettingsMap``
+    in the TikTok export JSON, or from ``Instellingen.txt`` / ``Settings.txt``
+    in case of a TXT export (the TXT section names are unverified).
 
     Parameters
     ----------
     reader:
         Archive reader used to load JSON or TXT files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+    validation:
+        Validation results for the extracted data used to determine ddp type and language.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Category``, ``Setting``, ``Value``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "The participant's content preferences (e.g. keyword filters for the For You and Following feeds) and the interests they selected.",
+          "source_file": "user_data_tiktok.json or user_data.json (Settings > SettingsMap)",
+          "columns": {
+            "Category": "Content preferences or Interests.",
+            "Setting": "Name of the preference, empty for an interest.",
+            "Value": "Value of the preference, or the interest itself."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "tiktok_content_preferences",
+          "title": {"en": "Content preferences and interests", "nl": "Contentvoorkeuren en interesses"},
+          "description": {
+            "en": "Your content preferences, such as keyword filters for your feeds, and the interests you selected on TikTok.",
+            "nl": "Je contentvoorkeuren, zoals trefwoordfilters voor je feeds, en de interesses die je hebt gekozen op TikTok."
+          },
+          "headers": {
+            "Category": {"en": "Category", "nl": "Categorie"},
+            "Setting": {"en": "Setting", "nl": "Instelling"},
+            "Value": {"en": "Value", "nl": "Waarde"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    settings = _settings_map(reader, errors, validation)
+    if not settings:
+        return out
+    try:
+        rows = _setting_rows("Content preferences", _item_get(settings, "Content Preferences", "Contentvoorkeuren") or None)
+        rows += _setting_rows("Interests", _item_get(settings, "Interests", "Interesses") or None)
+        if not rows:
+            return out
+        out = pd.DataFrame(rows, columns=["Category", "Setting", "Value"])  # pyright: ignore
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
+
+def favorite_hashtags_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract TikTok favorite hashtags.
+
+    Reads ``Likes and Favorites > Favorite Hashtags > FavoriteHashtagList`` from
+    the TikTok export JSON. Not available in TXT exports.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load JSON files from the DDP zip.
     errors:
         Mutable counter that accumulates error type counts encountered during
         extraction.  Updated in-place.
@@ -576,73 +800,44 @@ def favorite_videos_to_df(reader: ZipArchiveReader, errors: Counter, validation)
     Table documentation::
 
         {
-          "summary": "Each row represents one TikTok video the participant marked as a favorite.",
-          "source_file": "user_data_tiktok.json or user_data.json",
+          "summary": "Each row is one hashtag the participant saved as a favorite.",
+          "source_file": "user_data_tiktok.json or user_data.json (Likes and Favorites > Favorite Hashtags)",
           "columns": {
-            "Date": "Timestamp of when the video was marked as favorite.",
-            "Link": "URL of the favorited TikTok video."
+            "Date": "Timestamp of when the hashtag was saved.",
+            "Link": "Link to the hashtag page."
           }
         }
 
     Table config::
 
         {
-          "id": "tiktok_favorite_videos",
-          "title": {"en": "Favorite videos", "nl": "Favoriete video's"},
+          "id": "tiktok_favorite_hashtags",
+          "title": {"en": "Favorite hashtags", "nl": "Favoriete hashtags"},
           "description": {
-            "en": "Videos you have marked as favorites on TikTok.",
-            "nl": "Video's die je als favoriet hebt gemarkeerd op TikTok."
+            "en": "Hashtags you saved as favorites on TikTok.",
+            "nl": "Hashtags die je als favoriet hebt opgeslagen op TikTok."
           },
           "headers": {
             "Date": {"en": "Date", "nl": "Datum en tijd"},
-            "Link": {"en": "Link", "nl": "URL"}
+            "Link": {"en": "Hashtag", "nl": "Hashtag"}
           }
         }
     """
     out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        try:
-            items = _get_first(
-                data,
-                (["Activity", "Your Activity"], "Favorite Videos", "FavoriteVideoList"),
-                ("Likes and Favorites", "Favorite Videos", "FavoriteVideoList"),
-            )
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Favoriete video's.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Favorite Videos.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
+    if validation.current_ddp_category.ddp_filetype != DDPFiletype.JSON:
+        return out
     try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
+        data = _load_user_data(reader)
+        items = _get_first(
+            data,
+            ("Likes and Favorites", "Favorite Hashtags", "FavoriteHashtagList"),
+            (["Activity", "Your Activity"], "Favorite Hashtags", "FavoriteHashtagList"),
+        )
+        if items is None:
+            items = _find_key(data, "FavoriteHashtagList")
+        if not isinstance(items, list) or not items:
             return out
-        rows = [(_item_date(item, errors), _item_get(item, "Link")) for item in items]
+        rows = [(_item_date(item, errors), _item_get(item, "Link", "HashtagLink", "Name")) for item in items]
         out = pd.DataFrame(rows, columns=["Date", "Link"])  # pyright: ignore
         out = out.sort_values("Date", ascending=False)
     except Exception as e:
@@ -651,16 +846,80 @@ def favorite_videos_to_df(reader: ZipArchiveReader, errors: Counter, validation)
     return out
 
 
-def follower_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok follower list.
+def screen_time_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract TikTok screen time settings.
 
-    Reads ``Activity > Follower List > FansList`` from the TikTok export JSON
-    or from ``Volger.txt`` or ``Follower.txt`` in case of a TXT export.
+    Reads ``ScreenTime`` from ``Settings > SettingsMap`` in the TikTok export
+    JSON, or from ``Instellingen.txt`` / ``Settings.txt`` in case of a TXT export
+    (the TXT section names are unverified).
 
     Parameters
     ----------
     reader:
         Archive reader used to load JSON or TXT files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+    validation:
+        Validation results for the extracted data used to determine ddp type and language.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Setting``, ``Value``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "The participant's screen time settings, such as a daily screen time limit or screen time breaks.",
+          "source_file": "user_data_tiktok.json or user_data.json (Settings > SettingsMap > ScreenTime)",
+          "columns": {
+            "Setting": "Name of the screen time setting.",
+            "Value": "Value of the setting."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "tiktok_screen_time",
+          "title": {"en": "Screen time settings", "nl": "Instellingen voor schermtijd"},
+          "description": {
+            "en": "Your screen time settings on TikTok, such as a daily limit or reminders to take a break.",
+            "nl": "Je schermtijdinstellingen op TikTok, zoals een daglimiet of herinneringen om pauze te nemen."
+          },
+          "headers": {
+            "Setting": {"en": "Setting", "nl": "Instelling"},
+            "Value": {"en": "Value", "nl": "Waarde"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    settings = _settings_map(reader, errors, validation)
+    if not settings:
+        return out
+    try:
+        rows = _setting_rows("", _item_get(settings, "ScreenTime", "Screen Time", "Schermtijd") or None)
+        if not rows:
+            return out
+        out = pd.DataFrame([(s, v) for _, s, v in rows], columns=["Setting", "Value"])  # pyright: ignore
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
+
+def block_list_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract the accounts the participant blocked on TikTok.
+
+    Reads ``Profile And Settings > Block List > BlockList`` from the TikTok
+    export JSON. Not available in TXT exports.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load JSON files from the DDP zip.
     errors:
         Mutable counter that accumulates error type counts encountered during
         extraction.  Updated in-place.
@@ -676,22 +935,22 @@ def follower_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.
     Table documentation::
 
         {
-          "summary": "Each row represents one account that follows the participant on TikTok.",
-          "source_file": "user_data_tiktok.json or user_data.json",
+          "summary": "Each row is one account the participant blocked on TikTok.",
+          "source_file": "user_data_tiktok.json or user_data.json (Profile And Settings > Block List)",
           "columns": {
-            "Date": "Timestamp of when the account started following.",
-            "UserName": "Username of the follower account."
+            "Date": "Timestamp of when the account was blocked.",
+            "UserName": "Username of the blocked account."
           }
         }
 
     Table config::
 
         {
-          "id": "tiktok_follower",
-          "title": {"en": "Your followers", "nl": "Je volgers"},
+          "id": "tiktok_block_list",
+          "title": {"en": "Accounts you blocked", "nl": "Accounts die je hebt geblokkeerd"},
           "description": {
-            "en": "Accounts that follow you on TikTok.",
-            "nl": "Accounts die jou volgen op TikTok."
+            "en": "Accounts you have blocked on TikTok.",
+            "nl": "Accounts die je hebt geblokkeerd op TikTok."
           },
           "headers": {
             "Date": {"en": "Date", "nl": "Datum en tijd"},
@@ -700,49 +959,19 @@ def follower_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.
         }
     """
     out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        try:
-            items = _get_first(
-                data,
-                (["Activity", "Your Activity"], "Follower List", "FansList"),
-                ("Profile And Settings", "Follower", "FansList"),
-            )
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Volger.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Follower.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
+    if validation.current_ddp_category.ddp_filetype != DDPFiletype.JSON:
+        return out
     try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
+        data = _load_user_data(reader)
+        items = _get_first(
+            data,
+            (["Profile And Settings", "App Settings", "Profile"], ["Block List", "Blocklist"], "BlockList"),
+        )
+        if items is None:
+            items = _find_key(data, "BlockList")
+        if not isinstance(items, list) or not items:
             return out
-        rows = [(_item_date(item, errors), _item_get(item, "UserName", "User Name", "Gebruikersnaam", "Username")) for item in items]
+        rows = [(_item_date(item, errors), _item_get(item, "UserName", "User Name", "Username")) for item in items]
         out = pd.DataFrame(rows, columns=["Date", "UserName"])  # pyright: ignore
         out = out.sort_values("Date", ascending=False)
     except Exception as e:
@@ -751,16 +980,16 @@ def follower_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.
     return out
 
 
-def following_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok following list.
+def login_history_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
+    """Extract TikTok activity sessions (login history) without IP addresses.
 
-    Reads ``Activity > Following List > Following`` from the TikTok export JSON
-    or from ``Volgend.txt`` or ``Following.txt`` in case of a TXT export.
+    Reads ``Your Activity > Login History > LoginHistoryList`` from the TikTok
+    export JSON. The ``IP`` field is never read. Not available in TXT exports.
 
     Parameters
     ----------
     reader:
-        Archive reader used to load JSON or TXT files from the DDP zip.
+        Archive reader used to load JSON files from the DDP zip.
     errors:
         Mutable counter that accumulates error type counts encountered during
         extraction.  Updated in-place.
@@ -770,300 +999,76 @@ def following_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd
     Returns
     -------
     pd.DataFrame
-        Columns: ``Date``, ``UserName``.
+        Columns: ``Date``, ``DeviceModel``, ``DeviceSystem``, ``NetworkType``, ``Carrier``.
         Empty DataFrame when the data is absent or parsing fails.
 
     Table documentation::
 
         {
-          "summary": "Each row represents one account that the participant follows on TikTok.",
-          "source_file": "user_data_tiktok.json or user_data.json",
+          "summary": "Each row is one login (activity session) of the participant. IP addresses are removed.",
+          "source_file": "user_data_tiktok.json or user_data.json (Your Activity > Login History)",
           "columns": {
-            "Date": "Timestamp of when the participant started following this account.",
-            "UserName": "Username of the followed account."
+            "Date": "Timestamp of the login.",
+            "DeviceModel": "Device model used.",
+            "DeviceSystem": "Operating system of the device.",
+            "NetworkType": "Network type (e.g. Wi-Fi, 4G).",
+            "Carrier": "Mobile carrier, if any."
           }
         }
 
     Table config::
 
         {
-          "id": "tiktok_following",
-          "title": {"en": "Accounts you follow", "nl": "Accounts die je volgt"},
+          "id": "tiktok_login_history",
+          "title": {"en": "Activity sessions", "nl": "Activiteitssessies"},
           "description": {
-            "en": "Accounts you follow on TikTok.",
-            "nl": "Accounts die je volgt op TikTok."
+            "en": "The moments you logged in to TikTok and the device you used. IP addresses are left out.",
+            "nl": "De momenten waarop je bent ingelogd op TikTok en het apparaat dat je gebruikte. IP-adressen worden weggelaten."
           },
           "headers": {
             "Date": {"en": "Date", "nl": "Datum en tijd"},
-            "UserName": {"en": "Username", "nl": "Gebruikersnaam"}
-          }
-        }
-    """
-    out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        try:
-            items = _get_first(
-                data,
-                (["Activity", "Your Activity"], ["Following List", "Following"], "Following"),
-                ("Profile And Settings", "Following", "Following"),
-            )
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Volgend.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Following.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
-            return out
-        rows = [(_item_date(item, errors), _item_get(item, "UserName", "User Name", "Gebruikersnaam", "Username")) for item in items]
-        out = pd.DataFrame(rows, columns=["Date", "UserName"])  # pyright: ignore
-        out = out.sort_values("Date", ascending=False)
-    except Exception as e:
-        logger.error("Exception caught: %s", e)
-        errors[type(e).__name__] += 1
-    return out
-
-
-def like_list_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok liked videos list.
-
-    Reads ``Activity > Like List > ItemFavoriteList`` from the TikTok export JSON
-    or from ``Likelijst.txt`` or ``Like List.txt`` in case of a TXT export.
-
-    Parameters
-    ----------
-    reader:
-        Archive reader used to load JSON or TXT files from the DDP zip.
-    errors:
-        Mutable counter that accumulates error type counts encountered during
-        extraction.  Updated in-place.
-    validation:
-        Validation results for the extracted data used to determine ddp type and language.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns: ``Date``, ``Link``.
-        Empty DataFrame when the data is absent or parsing fails.
-
-    Table documentation::
-
-        {
-          "summary": "Each row represents one TikTok video the participant liked.",
-          "source_file": "user_data_tiktok.json or user_data.json",
-          "columns": {
-            "Date": "Timestamp of when the video was liked.",
-            "Link": "URL of the liked TikTok video."
-          }
-        }
-
-    Table config::
-
-        {
-          "id": "tiktok_like_list",
-          "title": {"en": "Videos you liked", "nl": "Video's die je leuk vond"},
-          "description": {
-            "en": "Videos you have liked on TikTok.",
-            "nl": "Video's die je leuk hebt gevonden op TikTok."
-          },
-          "headers": {
-            "Date": {"en": "Date", "nl": "Datum en tijd"},
-            "Link": {"en": "URL", "nl": "URL"}
-          }
-        }
-    """
-    out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        try:
-            items = _get_first(
-                data,
-                (["Activity", "Your Activity"], "Like List", "ItemFavoriteList"),
-                ("Likes and Favorites", "Like List", "ItemFavoriteList"),
-            )
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:  
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Likelijst.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Like List.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
-            return out
-        rows = [(_item_date(item, errors), _item_get(item, "Link")) for item in items]
-        out = pd.DataFrame(rows, columns=["Date", "Link"])  # pyright: ignore
-        out = out.sort_values("Date", ascending=False)
-    except Exception as e:
-        logger.error("Exception caught: %s", e)
-        errors[type(e).__name__] += 1
-    return out
-
-
-def comments_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.DataFrame:
-    """Extract TikTok comments.
-
-    Reads ``Comment > Comments > CommentsList`` from the TikTok export JSON or 
-    from ``Reacties.txt`` or ``Comments.txt`` in case of a TXT export.
-
-    Parameters
-    ----------
-    reader:
-        Archive reader used to load JSON or TXT files from the DDP zip.
-    errors:
-        Mutable counter that accumulates error type counts encountered during
-        extraction.  Updated in-place.
-    validation:
-        Validation results for the extracted data used to determine ddp type and language.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns: ``Date``, ``Comment``, ``Photo``, ``Url``.
-        Empty DataFrame when the data is absent or parsing fails.
-
-    Table documentation::
-
-        {
-          "summary": "Each row represents one comment the participant left on a TikTok video.",
-          "source_file": "user_data_tiktok.json or user_data.json",
-          "columns": {
-            "Date": "Timestamp of when the comment was posted.",
-            "Comment": "Text of the comment.",
-            "Photo": "Photo associated with the comment, if any.",
-            "Url": "URL of the video the comment was posted on."
-          }
-        }
-
-    Table config::
-
-        {
-          "id": "tiktok_comments",
-          "title": {"en": "Your comments", "nl": "Je reacties"},
-          "description": {
-            "en": "Comments you have left on TikTok videos.",
-            "nl": "Reacties die je hebt achtergelaten op TikTok-video's."
-          },
-          "headers": {
-            "Date": {"en": "Date", "nl": "Datum en tijd"},
-            "Comment": {"en": "Comment", "nl": "Reactie"},
-            "Photo": {"en": "Photo", "nl": "Foto"},
-            "Url": {"en": "Url", "nl": "Url"}
+            "DeviceModel": {"en": "Device", "nl": "Apparaat"},
+            "DeviceSystem": {"en": "System", "nl": "Systeem"},
+            "NetworkType": {"en": "Network", "nl": "Netwerk"},
+            "Carrier": {"en": "Carrier", "nl": "Provider"}
           },
           "visualizations": [
             {
-              "title": {
-                "en": "Most common words in your comments",
-                "nl": "Meest voorkomende woorden in je reacties"
+              "title": {"en": "Sessions over time", "nl": "Sessies in de loop van de tijd"},
+              "type": "area",
+              "group": {
+                "column": "Date",
+                "dateFormat": "auto",
+                "label": {"en": "Date", "nl": "Datum"}
               },
-              "type": "wordcloud",
-              "textColumn": "Comment",
-              "tokenize": true
+              "values": [
+                {"aggregate": "count", "addZeroes": true, "label": {"en": "Number of sessions", "nl": "Aantal sessies"}}
+              ]
             }
           ]
         }
     """
     out = pd.DataFrame()
-    if validation.current_ddp_category.ddp_filetype == DDPFiletype.JSON:
-        data = _load_user_data(reader)
-        out = pd.DataFrame()
-        try:
-            items = _get(data, "Comment", "Comments", "CommentsList")
-            if not isinstance(items, list):
-                return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
-    elif validation.current_ddp_category.ddp_filetype == DDPFiletype.TXT:
-        if validation.current_ddp_category.language == Language.NL:
-            data = reader.raw("Reacties.txt")
-        elif validation.current_ddp_category.language == Language.EN:
-            data = reader.raw("Comments.txt")
-        else:
-            return out
-        if not data.found:
-            return out    
-        try:
-            items = _parse_tiktok_txt(data.data)
-            if not isinstance(items, list):
-                # When only one record is present, this is not automatically recognized as a list of records.
-                # Therefor the returned dict needs to be stored in a list to proceed.
-                if isinstance(items, dict):
-                    items = [items]
-                else:
-                    return out
-        except Exception as e:
-            logger.error("Exception caught: %s", e)
-            errors[type(e).__name__] += 1
-            return out
+    if validation.current_ddp_category.ddp_filetype != DDPFiletype.JSON:
+        return out
     try:
-        # Guard: the branches above assign `items` inside a try/except, so an
-        # error there can leave it unbound or holding a non-list. Kept inside
-        # this try so an unbound name is still counted, exactly as before.
-        if not isinstance(items, list):
+        data = _load_user_data(reader)
+        items = _get_first(data, (["Your Activity", "Activity"], "Login History", "LoginHistoryList"))
+        if items is None:
+            items = _find_key(data, "LoginHistoryList")
+        if not isinstance(items, list) or not items:
             return out
         rows = [
             (
                 _item_date(item, errors),
-                _item_get(item, "Comment", "Reactie"),
-                _item_get(item, "Photo", "Foto"),  # "photo" is verified in JSON exports only. No TXT export with a comment photo has been seen, so "Photo" (English TXT) and "Foto" (Dutch TXT) are unverified guesses. TXT exports also carry a separate "Sticker" field, which is deliberately not read.
-                _item_get(item, "Url", "Link", "originalPostUrl", "Original Post Link", "Link naar origineel bericht"),  # Verified on real exports, 2026-09: JSON "originalPostUrl", English TXT "Original Post Link", Dutch TXT "Link naar origineel bericht".
+                _item_get(item, "DeviceModel"),
+                _item_get(item, "DeviceSystem"),
+                _item_get(item, "NetworkType"),
+                _item_get(item, "Carrier"),
             )
             for item in items
         ]
-        out = pd.DataFrame(rows, columns=["Date", "Comment", "Photo", "Url"])  # pyright: ignore
+        out = pd.DataFrame(rows, columns=["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"])  # pyright: ignore
         out = out.sort_values("Date", ascending=False)
     except Exception as e:
         logger.error("Exception caught: %s", e)
@@ -1077,13 +1082,14 @@ def comments_to_df(reader: ZipArchiveReader, errors: Counter, validation) -> pd.
 
 #: Mapping from the string names used in port_config.json to actual extractor functions.
 EXTRACTOR_REGISTRY: dict[str, Callable[..., pd.DataFrame]] = {
+    "username_to_df": username_to_df,
     "activity_summary_to_df": activity_summary_to_df,
-    "watch_history_to_df": watch_history_to_df,
-    "favorite_videos_to_df": favorite_videos_to_df,
-    "follower_to_df": follower_to_df,
-    "following_to_df": following_to_df,
-    "like_list_to_df": like_list_to_df,
-    "comments_to_df": comments_to_df,
+    "posts_to_df": posts_to_df,
+    "content_preferences_to_df": content_preferences_to_df,
+    "favorite_hashtags_to_df": favorite_hashtags_to_df,
+    "screen_time_to_df": screen_time_to_df,
+    "block_list_to_df": block_list_to_df,
+    "login_history_to_df": login_history_to_df,
 }
 
 

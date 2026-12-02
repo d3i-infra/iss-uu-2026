@@ -3,6 +3,8 @@
 *.pyc
 
 /packages/*/dist
+# try-out site build (scripts/preview/build.sh)
+/preview
 /packages/*/build
 /packages/*/node_modules
 

@@ -29,6 +29,7 @@ test("JSON wins when TXT marker files are also present", () => {
 
 test("detects a Dutch TXT export by its filenames and reads only wanted members", () => {
   const e = openExport(zip({
+    "TikTok/Je activiteit/Samenvatting van activiteit.txt": "Video's gedeeld sinds accountregistratie: 1\n",
     "TikTok/Je activiteit/Kijkgeschiedenis.txt": "Date: 2024-01-01 00:00:00 UTC\nLink: x\n",
     "TikTok/Berichten/Directe berichten.txt": "secret",
     "TikTok/Profiel/Profielinformatie.txt": "Gebruikersnaam: someone\n",
@@ -36,21 +37,21 @@ test("detects a Dutch TXT export by its filenames and reads only wanted members"
   expect(e.kind).toBe("txt");
   if (e.kind !== "txt") return;
   expect(e.language).toBe("nl");
-  expect(Object.keys(e.files).sort()).toEqual(["Kijkgeschiedenis.txt", "Profielinformatie.txt"]);
+  expect(Object.keys(e.files).sort()).toEqual(["Profielinformatie.txt", "Samenvatting van activiteit.txt"]);
 });
 
 test("detects an English TXT export", () => {
-  const e = openExport(zip({ "TikTok/Your Activity/Watch History.txt": "Date: x\nLink: y\n" }));
+  const e = openExport(zip({ "TikTok/Your Activity/Activity Summary.txt": "Videos shared since account registration: 1\n" }));
   expect(e.kind === "txt" && e.language).toBe("en");
 });
 
 test("ambiguous basename counts as missing", () => {
   const e = openExport(zip({
-    "TikTok/A/Watch History.txt": "Date: 1\nLink: a\n",
-    "TikTok/B/Watch History.txt": "Date: 2\nLink: b\n",
-    "TikTok/Comments/Comments.txt": "Date: 1\nComment: q\n",
+    "TikTok/A/Activity Summary.txt": "Videos shared since account registration: 1\n",
+    "TikTok/B/Activity Summary.txt": "Videos shared since account registration: 2\n",
+    "TikTok/Profile and Settings/Settings.txt": "Private Account: Off\n",
   }));
-  expect(e.kind === "txt" && Object.keys(e.files)).toEqual(["Comments.txt"]);
+  expect(e.kind === "txt" && Object.keys(e.files)).toEqual(["Settings.txt"]);
 });
 
 test("rejects a zip with none of the known files", () => {
@@ -78,8 +79,8 @@ test("openExport refuses a JSON member whose uncompressed size exceeds the cap",
 });
 
 test("openExport refuses a TXT member whose uncompressed size exceeds the cap", () => {
-  const content = "Date: x\nLink: y\n";
-  const bytes = zip({ "TikTok/Your Activity/Watch History.txt": content });
+  const content = "Videos shared since account registration: 1\n";
+  const bytes = zip({ "TikTok/Your Activity/Activity Summary.txt": content });
   const cap = strToU8(content).length - 1;
   expect(kindOf(() => openExport(bytes, cap))).toBe("too_large");
 });
@@ -104,21 +105,20 @@ test("loadExport reads a real File through FileReader", async () => {
   expect(e).toEqual({ kind: "json", data: { ok: true } });
 });
 
-test("TXT_FILES lists both languages for all 7 tables plus the profile", () => {
-  expect(TXT_FILES.nl.length).toBe(TXT_FILES.en.length);
-  expect(TXT_FILES.en).toContain("Watch History.txt");
-  expect(TXT_FILES.nl).toContain("Kijkgeschiedenis.txt");
+test("TXT_FILES lists both languages: activity summary, profile and settings", () => {
+  expect(TXT_FILES.en).toEqual(["Activity Summary.txt", "Profile Information.txt", "Settings.txt"]);
+  expect(TXT_FILES.nl).toEqual(["Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"]);
 });
 
 test("a TXT export holding only dropped sections is not recognized", () => {
-  const bytes = zip({ "TikTok/Your Activity/Searches.txt": "You have no data in this section\n", "TikTok/Profile and Settings/Settings.txt": "Private Account: Off\n" });
+  const bytes = zip({ "TikTok/Your Activity/Searches.txt": "You have no data in this section\n", "TikTok/Comments/Comments.txt": "Date: 1\nComment: q\n" });
   expect(() => openExport(bytes)).toThrow(/not_tiktok/);
 });
 
-test("a comments-only English export is recognized as en", () => {
-  const exp = openExport(zip({ "TikTok/Comments/Comments.txt": "Date: 2024-01-01 00:00:00\nComment: hi\n" }));
+test("a settings-only English export is recognized as en", () => {
+  const exp = openExport(zip({ "TikTok/Profile and Settings/Settings.txt": "Private Account: Off\n" }));
   expect(exp.kind).toBe("txt");
-  if (exp.kind === "txt") { expect(exp.language).toBe("en"); expect(Object.keys(exp.files)).toEqual(["Comments.txt"]); }
+  if (exp.kind === "txt") { expect(exp.language).toBe("en"); expect(Object.keys(exp.files)).toEqual(["Settings.txt"]); }
 });
 
 test("language markers are exactly the wanted files", () => {

@@ -2,32 +2,36 @@
  "username": "synth_user_42",
  "tables": [
   {
+   "id": "tiktok_username",
+   "data_frame": "{\"Username\":{\"0\":\"synth_user_42\"}}"
+  },
+  {
    "id": "tiktok_activity_summary",
    "data_frame": "{\"Metric\":{\"0\":\"Video's die je helemaal hebt bekeken sinds je je account hebt gemaakt\",\"1\":\"Video's waarop je hebt gereageerd sinds je je account hebt gemaakt\",\"2\":\"Video's die je hebt gedeeld sinds je je account hebt gemaakt\"},\"Count\":{\"0\":1234,\"1\":\"7\",\"2\":0}}"
   },
   {
-   "id": "tiktok_watch_history",
-   "data_frame": "{\"Date\":{\"2\":\"2026-10-25 02:59:59\",\"3\":\"2026-10-25 02:00:00\",\"1\":\"2026-03-29 03:00:00\",\"0\":\"2026-03-29 01:59:59\",\"4\":\"2026-01-01 00:30:00\",\"5\":\"2024-06-15 14:00:00\"},\"Link\":{\"2\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/2\\/\",\"3\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/3\\/\",\"1\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/1\\/\",\"0\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/0\\/\",\"4\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/4\\/\",\"5\":\"https:\\/\\/www.tiktokv.com\\/share\\/video\\/5\\/\"}}"
+   "id": "tiktok_posts",
+   "data_frame": "{\"Date\":{\"1\":\"2026-10-25 02:59:59\",\"2\":\"2026-10-25 02:00:00\",\"0\":\"2026-03-29 03:00:00\",\"3\":\"2024-06-15 14:00:00\"},\"Type\":{\"1\":\"Post\",\"2\":\"Recently deleted post\",\"0\":\"Post\",\"3\":\"Repost\"},\"Title\":{\"1\":null,\"2\":\"gone\",\"0\":\"Hi [user], write [email]\",\"3\":\"\"},\"Link\":{\"1\":\"https:\\/\\/p\\/2\",\"2\":\"https:\\/\\/p\\/3\",\"0\":\"https:\\/\\/p\\/1\",\"3\":\"https:\\/\\/r\\/1\"},\"Likes\":{\"1\":\"\",\"2\":\"\",\"0\":\"5\",\"3\":\"\"},\"WhoCanView\":{\"1\":\"\",\"2\":\"\",\"0\":\"Everyone\",\"3\":\"\"}}"
   },
   {
-   "id": "tiktok_favorite_videos",
-   "data_frame": "{\"Date\":{\"0\":\"2026-10-25 02:00:00\"},\"Link\":{\"0\":\"https:\\/\\/f\\/1\"}}"
+   "id": "tiktok_content_preferences",
+   "data_frame": "{\"Category\":{\"0\":\"Content preferences\",\"1\":\"Content preferences\",\"2\":\"Interests\",\"3\":\"Interests\"},\"Setting\":{\"0\":\"Keyword filters for videos in For You feed\",\"1\":\"Keyword filters for videos in Following feed\",\"2\":\"\",\"3\":\"\"},\"Value\":{\"0\":\"cats, dogs\",\"1\":\"\",\"2\":\"Sports\",\"3\":\"Music\"}}"
   },
   {
-   "id": "tiktok_follower",
-   "data_frame": "{\"Date\":{\"0\":\"2026-03-29 01:59:59\",\"1\":\"2024-06-15 14:00:00\"},\"UserName\":{\"0\":\"fan_one\",\"1\":null}}"
+   "id": "tiktok_favorite_hashtags",
+   "data_frame": "{\"Date\":{\"0\":\"2026-03-29 01:59:59\"},\"Link\":{\"0\":\"https:\\/\\/h\\/fyp\"}}"
   },
   {
-   "id": "tiktok_following",
-   "data_frame": "{\"Date\":{\"0\":\"2026-03-29 03:00:00\"},\"UserName\":{\"0\":\"creator_a\"}}"
+   "id": "tiktok_screen_time",
+   "data_frame": "{\"Setting\":{\"0\":\"Daily Screen Time\",\"1\":\"Screen Time Breaks\"},\"Value\":{\"0\":\"60 minutes\",\"1\":\"True\"}}"
   },
   {
-   "id": "tiktok_like_list",
-   "data_frame": "{\"Date\":{\"0\":\"2026-01-01 00:30:00\",\"1\":\"\"},\"Link\":{\"0\":\"https:\\/\\/l\\/1\",\"1\":\"https:\\/\\/l\\/2\"}}"
+   "id": "tiktok_block_list",
+   "data_frame": "{\"Date\":{\"1\":\"2026-03-29 01:59:59\",\"0\":\"2026-01-01 00:30:00\"},\"UserName\":{\"1\":null,\"0\":\"blocked_one\"}}"
   },
   {
-   "id": "tiktok_comments",
-   "data_frame": "{\"Date\":{\"0\":\"2026-10-25 02:00:00\",\"1\":\"2026-01-01 00:30:00\"},\"Comment\":{\"0\":\"Hi [user], write [email]\",\"1\":\"plain\"},\"Photo\":{\"0\":\"\",\"1\":null},\"Url\":{\"0\":\"https:\\/\\/c\\/1\",\"1\":null}}"
+   "id": "tiktok_login_history",
+   "data_frame": "{\"Date\":{\"2\":\"2026-10-25 02:59:59\",\"3\":\"2026-10-25 02:00:00\",\"1\":\"2026-03-29 03:00:00\",\"0\":\"2026-03-29 01:59:59\",\"4\":\"2026-01-01 00:30:00\",\"5\":\"2024-06-15 14:00:00\"},\"DeviceModel\":{\"2\":\"iPhone\",\"3\":\"iPhone\",\"1\":\"iPhone\",\"0\":\"iPhone\",\"4\":\"iPhone\",\"5\":\"iPhone\"},\"DeviceSystem\":{\"2\":\"iOS 18\",\"3\":\"iOS 18\",\"1\":\"iOS 18\",\"0\":\"iOS 18\",\"4\":\"iOS 18\",\"5\":\"iOS 18\"},\"NetworkType\":{\"2\":\"Wi-Fi\",\"3\":\"Wi-Fi\",\"1\":\"Wi-Fi\",\"0\":\"Wi-Fi\",\"4\":\"Wi-Fi\",\"5\":\"Wi-Fi\"},\"Carrier\":{\"2\":\"KPN\",\"3\":null,\"1\":null,\"0\":\"KPN\",\"4\":\"KPN\",\"5\":null}}"
   }
  ],
  "errors": {}

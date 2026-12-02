@@ -11,14 +11,8 @@ import pytest
 from port.helpers.validate import validate_zip
 from port.platforms.tiktok import DDP_CATEGORIES
 
-EN_WANTED = {
-    "Activity Summary.txt", "Watch History.txt", "Favorite Videos.txt", "Follower.txt",
-    "Following.txt", "Like List.txt", "Comments.txt", "Profile Information.txt",
-}
-NL_WANTED = {
-    "Samenvatting van activiteit.txt", "Kijkgeschiedenis.txt", "Favoriete video's.txt",
-    "Volger.txt", "Volgend.txt", "Likelijst.txt", "Reacties.txt", "Profielinformatie.txt",
-}
+EN_WANTED = {"Activity Summary.txt", "Profile Information.txt", "Settings.txt"}
+NL_WANTED = {"Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"}
 
 SENTINEL = "You have no data in this section\n"
 
@@ -44,26 +38,24 @@ def test_known_files_are_exactly_the_wanted_basenames():
     assert by_id["json_en"] == {"user_data.json", "user_data_tiktok.json"}
 
 
-def test_four_section_english_export_is_txt_en():
+def test_english_txt_export_is_txt_en():
     buf = zip_of(
         "TikTok/Your Activity/Watch History.txt", "TikTok/Your Activity/Activity Summary.txt",
-        "TikTok/Likes and Favorites/Like List.txt", "TikTok/Likes and Favorites/Favorite Videos.txt",
-        "TikTok/Comments/Comments.txt", "TikTok/Profile and Settings/Follower.txt",
-        "TikTok/Profile and Settings/Following.txt", "TikTok/Profile and Settings/Profile Information.txt",
+        "TikTok/Profile and Settings/Settings.txt", "TikTok/Profile and Settings/Profile Information.txt",
     )
     assert category(buf) == ("txt_en", 0)
 
 
-def test_comments_only_export_is_accepted():
-    assert category(zip_of("TikTok/Comments/Comments.txt")) == ("txt_en", 0)
+def test_settings_only_export_is_accepted():
+    assert category(zip_of("TikTok/Profile and Settings/Settings.txt")) == ("txt_en", 0)
 
 
-def test_reacties_only_export_is_accepted_as_dutch():
-    assert category(zip_of("TikTok/Reacties/Reacties.txt")) == ("txt_nl", 0)
+def test_instellingen_only_export_is_accepted_as_dutch():
+    assert category(zip_of("TikTok/Profiel en instellingen/Instellingen.txt")) == ("txt_nl", 0)
 
 
 def test_export_with_only_dropped_sections_is_rejected():
-    buf = zip_of("TikTok/Your Activity/Searches.txt", "TikTok/Profile and Settings/Settings.txt")
+    buf = zip_of("TikTok/Your Activity/Searches.txt", "TikTok/Comments/Comments.txt")
     assert category(buf)[1] != 0
 
 

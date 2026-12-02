@@ -1,0 +1,112 @@
+{
+ "tables": [
+  {
+   "id": "tiktok_watch_history",
+   "title": {
+    "en": "Watch history",
+    "nl": "Kijkgeschiedenis"
+   },
+   "description": {
+    "en": "TikTok videos you have watched.",
+    "nl": "TikTok-video's die je hebt bekeken."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    }
+   },
+   "visualizations": [
+    {
+     "title": {
+      "en": "Videos watched over time",
+      "nl": "Bekeken video's in de loop van de tijd"
+     },
+     "type": "area",
+     "group": {
+      "column": "Date",
+      "dateFormat": "auto",
+      "label": {
+       "en": "Date",
+       "nl": "Datum"
+      }
+     },
+     "values": [
+      {
+       "aggregate": "count",
+       "addZeroes": true,
+       "label": {
+        "en": "Number of videos",
+        "nl": "Aantal video's"
+       }
+      }
+     ]
+    }
+   ],
+   "extractor": "watch_history_to_df",
+   "documentation": {
+    "summary": "Each row represents one TikTok video the participant watched, including the date and video link.",
+    "source_file": "user_data_tiktok.json or user_data.json",
+    "columns": {
+     "Date": "Timestamp of when the video was watched.",
+     "Link": "URL of the watched TikTok video."
+    }
+   }
+  },
+  {
+   "id": "tiktok_comments",
+   "title": {
+    "en": "Your comments",
+    "nl": "Je reacties"
+   },
+   "description": {
+    "en": "Comments you have left on TikTok videos.",
+    "nl": "Reacties die je hebt achtergelaten op TikTok-video's."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Comment": {
+     "en": "Comment",
+     "nl": "Reactie"
+    },
+    "Photo": {
+     "en": "Photo",
+     "nl": "Foto"
+    },
+    "Url": {
+     "en": "Url",
+     "nl": "Url"
+    }
+   },
+   "visualizations": [
+    {
+     "title": {
+      "en": "Most common words in your comments",
+      "nl": "Meest voorkomende woorden in je reacties"
+     },
+     "type": "wordcloud",
+     "textColumn": "Comment",
+     "tokenize": true
+    }
+   ],
+   "extractor": "comments_to_df",
+   "documentation": {
+    "summary": "Each row represents one comment the participant left on a TikTok video.",
+    "source_file": "user_data_tiktok.json or user_data.json",
+    "columns": {
+     "Date": "Timestamp of when the comment was posted.",
+     "Comment": "Text of the comment.",
+     "Photo": "Photo associated with the comment, if any.",
+     "Url": "URL of the video the comment was posted on."
+    }
+   }
+  }
+ ]
+}

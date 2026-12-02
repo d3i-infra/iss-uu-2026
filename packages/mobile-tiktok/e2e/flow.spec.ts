@@ -7,7 +7,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIX = join(__dirname, "..", "fixtures", "generated");
 // Real-export-shaped, git-ignored (ADR-0041/ADR-0014): present only on a
 // machine someone dropped it on, never in a fresh clone or CI.
-const LARGE_TXT = join(__dirname, "..", "fixtures", "ddp", "large_txt_en.zip");
+const LARGE_TXT = join(__dirname, "..", "fixtures", "ddp", "large_json_en.zip");
 
 interface HostState { donations: { key: string; json_string: string }[]; logs: string[]; exits: { code: number; info: string }[]; initialized: boolean; inits: number }
 
@@ -51,7 +51,9 @@ test("donate after removing one row", async ({ page }) => {
   const app = await open(page, "?locale=nl");
   await pick(page, app, "json_en.zip");
   await expect(app.locator("h1")).toHaveText("Je TikTok-gegevens");
-  await expect(app.locator("[data-role=table-select] option").first()).toContainText("rijen)");
+  // The first table is the one-row username; work on the activity summary.
+  await expect(app.locator("[data-role=table-select] option").nth(1)).toContainText("rijen)");
+  await app.locator("[data-role=table-select]").selectOption("1");
   // Tick one row and remove the selection: no confirm dialog on this path.
   // The input itself is visually hidden (iOS 12's own checkbox rendering is
   // too faint to notice); a participant taps the drawn .mt-box, which the
@@ -72,8 +74,8 @@ test("donate after removing one row", async ({ page }) => {
   expect(h.donations).toHaveLength(1);
   expect(h.donations[0].key).toMatch(/^\d+-tiktok$/);
   const payload = JSON.parse(h.donations[0].json_string) as { [k: string]: unknown }[];
-  const first = payload[0];
-  expect(first["deleted row count"]).toBe("1");
+  const summary = payload.filter((t) => "tiktok_activity_summary" in t)[0];
+  expect(summary["deleted row count"]).toBe("1");
   expect(h.logs.slice(0, 4)).toEqual(["file_selected", "archive_read", "extracted", "review_shown"]);
 });
 
@@ -98,7 +100,7 @@ test("search, select all, Delete and Undo", async ({ page }) => {
   const app = await open(page);
   await pick(page, app, "json_en.zip");
   const select = app.locator("[data-role=table-select]");
-  const watchValue = await select.locator("option", { hasText: "Watch history" }).first().getAttribute("value");
+  const watchValue = await select.locator("option", { hasText: "Activity sessions" }).first().getAttribute("value");
   await select.selectOption(watchValue as string);
   await expect(app.locator("[data-role=page-label]")).toHaveText("1/1");
   const before = await app.locator(".mt-row").count();
@@ -114,9 +116,10 @@ test("search, select all, Delete and Undo", async ({ page }) => {
   await expect(app.locator("[data-role=rows] tbody td")).toHaveText("no data");
   await expect(app.locator("[data-role=deleted]")).toContainText("2 deleted");
   // Undo belongs to this table: a table with nothing deleted offers none.
-  await app.locator("[data-action=next-table]").click();
-  await expect(app.locator("[data-action=undo]")).toHaveCount(0);
+  // Activity sessions is the last table, so step back and forward again.
   await app.locator("[data-action=prev-table]").click();
+  await expect(app.locator("[data-action=undo]")).toHaveCount(0);
+  await app.locator("[data-action=next-table]").click();
   await app.locator("[data-action=undo]").click();
   await expect(app.locator("[data-role=summary]")).toContainText("2 / 6 rows");
   // Clearing the search brings every row back on screen.
@@ -124,15 +127,15 @@ test("search, select all, Delete and Undo", async ({ page }) => {
   await expect(app.locator(".mt-row")).toHaveCount(before);
 });
 
-test("the watch-history figure is shown and follows a deletion", async ({ page }) => {
+test("the activity-sessions figure is shown and follows a deletion", async ({ page }) => {
   const app = await open(page);
   await pick(page, app, "json_en.zip");
   const select = app.locator("[data-role=table-select]");
-  const watchValue = await select.locator("option", { hasText: "Watch history" }).first().getAttribute("value");
+  const watchValue = await select.locator("option", { hasText: "Activity sessions" }).first().getAttribute("value");
   await select.selectOption(watchValue as string);
   const figure = app.locator("[data-role=figure]");
   await expect(figure).toBeVisible();
-  await expect(figure.locator("h3")).toHaveText("Videos watched over time");
+  await expect(figure.locator("h3")).toHaveText("Sessions over time");
   const barsBefore = await figure.locator("rect.mt-bar").count();
   expect(barsBefore).toBeGreaterThan(0);
   await app.locator("input[type=search]").fill("2026-10-25");
@@ -140,10 +143,10 @@ test("the watch-history figure is shown and follows a deletion", async ({ page }
   await app.locator("thead .mt-box").click();
   await app.locator("[data-action=remove-selected]").click();
   await app.locator("input[type=search]").fill("");
-  // No search active after the deletion: watch history has two columns, and
+  // No search active after the deletion: activity sessions has five columns, and
   // updateSummary (screens.ts) prints "{kept} rows" plain, not "x / y", once
   // ts.matches is null again, so this is not the "2 / 6 rows" phrasing above.
-  await expect(app.locator("[data-role=summary]")).toContainText("2 columns, 4 rows");
+  await expect(app.locator("[data-role=summary]")).toContainText("5 columns, 4 rows");
   await expect(figure).toBeVisible();
 });
 
@@ -235,13 +238,13 @@ test("frame gets its real height once the host shows it", async ({ page }) => {
 });
 
 test("the iframe shrinks back after switching from a large table to a small one", async ({ page }) => {
-  test.skip(!existsSync(LARGE_TXT), "needs a real export with 50+ rows locally at fixtures/ddp/large_txt_en.zip (git-ignored, not present in a fresh clone or CI)");
+  test.skip(!existsSync(LARGE_TXT), "needs a real export with 50+ rows locally at fixtures/ddp/large_json_en.zip (git-ignored, not present in a fresh clone or CI)");
   const app = await open(page);
   await app.locator("input[type=file]").setInputFiles(LARGE_TXT);
   await expect(app.locator("h1")).toHaveText("Your TikTok data");
   const select = app.locator("[data-role=table-select]");
 
-  const watchValue = await select.locator("option", { hasText: "Watch history" }).first().getAttribute("value");
+  const watchValue = await select.locator("option", { hasText: "Activity sessions" }).first().getAttribute("value");
   await select.selectOption(watchValue as string);
   // The tables screen measures itself again on the next tick after paint
   // (screens.ts's follow-up afterRender), so wait for that resize to land
