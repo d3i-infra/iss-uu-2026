@@ -3,7 +3,7 @@ name: Preview All Platforms
 on:
   push:
     branches:
-      - master
+      - main
   workflow_dispatch:
 
 permissions:
