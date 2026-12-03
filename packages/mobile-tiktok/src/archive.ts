@@ -20,12 +20,20 @@ export const MAX_MEMBER_BYTES = 100 * 1024 * 1024;
 
 const JSON_FILES = ["user_data_tiktok.json", "user_data.json"];
 
-// Basenames the 7 extractors read, per language. Order does not matter.
+// Basenames the extractors read, per language. Order does not matter.
 // Profile files carry the username for redaction. Mirrors the filenames in
 // packages/python/port/platforms/tiktok.py per extractor.
 export const TXT_FILES: { nl: string[]; en: string[] } = {
-  nl: ["Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"],
-  en: ["Activity Summary.txt", "Profile Information.txt", "Settings.txt"],
+  nl: [
+    "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
+    "Berichten.txt", "Onlangs verwijderde berichten.txt", "Herplaatsingen.txt",
+    "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
+  ],
+  en: [
+    "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
+    "Posts.txt", "Recently Deleted Posts.txt", "Reposts.txt",
+    "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
+  ],
 };
 
 // Language is detected only from files the app reads: a TXT export that holds
@@ -44,6 +52,14 @@ function resolve(names: string[], wanted: string): string | null {
   if (names.indexOf(wanted) >= 0) return wanted;
   const suffix = "/" + wanted;
   const matches = names.filter((n) => n.length > suffix.length && n.slice(-suffix.length) === suffix);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+// Python _user_data_member: the one user_data*.json of a renamed JSON export
+// (user_data_tiktok-Dutch.json), never a macOS resource fork.
+function userDataMember(names: string[]): string | null {
+  const matches = names.filter((n) => n.indexOf("__MACOSX/") !== 0 &&
+    basename(n).indexOf("user_data") === 0 && n.slice(-5) === ".json");
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -71,7 +87,8 @@ export function openExport(bytes: Uint8Array, maxMemberBytes: number = MAX_MEMBE
   if (names.length === 0) throw new ArchiveError("not_tiktok");
 
   // JSON export?
-  for (const jsonName of JSON_FILES) {
+  const renamed = userDataMember(names);
+  for (const jsonName of renamed ? JSON_FILES.concat([renamed]) : JSON_FILES) {
     const member = resolve(names, jsonName);
     if (member) {
       if (sizes[member] > maxMemberBytes) throw new ArchiveError("too_large");

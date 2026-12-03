@@ -9,10 +9,18 @@ import zipfile
 import pytest
 
 from port.helpers.validate import validate_zip
-from port.platforms.tiktok import DDP_CATEGORIES
+from port.platforms.tiktok import DDP_CATEGORIES, validate_tiktok_zip
 
-EN_WANTED = {"Activity Summary.txt", "Profile Information.txt", "Settings.txt"}
-NL_WANTED = {"Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"}
+EN_WANTED = {
+    "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
+    "Posts.txt", "Recently Deleted Posts.txt", "Reposts.txt",
+    "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
+}
+NL_WANTED = {
+    "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
+    "Berichten.txt", "Onlangs verwijderde berichten.txt", "Herplaatsingen.txt",
+    "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
+}
 
 SENTINEL = "You have no data in this section\n"
 
@@ -61,3 +69,17 @@ def test_export_with_only_dropped_sections_is_rejected():
 
 def test_json_export_is_json_en():
     assert category(zip_of("user_data_tiktok.json")) == ("json_en", 0)
+
+
+def test_login_history_only_export_is_accepted_as_dutch():
+    assert category(zip_of("TikTok/Jouw activiteit/Inloggeschiedenis.txt")) == ("txt_nl", 0)
+
+
+def test_renamed_json_export_is_json_en():
+    v = validate_tiktok_zip(zip_of("__MACOSX/._user_data_tiktok-Dutch.json", "user_data_tiktok-Dutch.json"))
+    assert (v.current_ddp_category.id, v.get_status_code_id()) == ("json_en", 0)
+
+
+def test_two_renamed_json_files_are_ambiguous_and_rejected():
+    v = validate_tiktok_zip(zip_of("user_data_a.json", "user_data_b.json"))
+    assert v.get_status_code_id() != 0

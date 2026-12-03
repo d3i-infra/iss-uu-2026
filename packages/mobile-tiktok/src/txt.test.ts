@@ -1,4 +1,4 @@
-import { parseTikTokTxt, parseValue, isEmptySentinel } from "./txt";
+import { parseTikTokTxt, parseTxtRecords, parseValue, isEmptySentinel } from "./txt";
 
 test("empty file or a lone sentinel is null", () => {
   expect(parseTikTokTxt("")).toBeNull();
@@ -70,4 +70,12 @@ test("sentinels are case-insensitive and trimmed", () => {
 
 test("trailing blank lines and CRLF are tolerated", () => {
   expect(parseTikTokTxt("A: 1\r\nB: 2\r\n\r\n\r\n")).toEqual({ A: 1, B: 2 });
+});
+
+test("record parser keeps records whose fields differ, and a sentinel gives none", () => {
+  expect(parseTxtRecords("Date: 1\nLink: a\nLocation: Utrecht\n\nDate: 2\nLink: b\n\n")).toEqual([
+    { Date: 1, Link: "a", Location: "Utrecht" },
+    { Date: 2, Link: "b" },
+  ]);
+  expect(parseTxtRecords("You have no data in this section\n")).toEqual([]);
 });

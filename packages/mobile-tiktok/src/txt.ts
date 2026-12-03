@@ -68,8 +68,19 @@ function keySet(block: string[]): string {
   return keys.filter((k, i) => i === 0 || keys[i - 1] !== k).join("\u0000");
 }
 
+function splitLines(text: string): string[] {
+  return text.split("\n").map((l) => (l.length && l.charAt(l.length - 1) === "\r" ? l.slice(0, -1) : l));
+}
+
+// Python _parse_txt_records: one record per block, without parseTikTokTxt's demand
+// that every block carry the same keys (a post without a location must not turn
+// the list into one merged record). A sentinel-only file gives no records.
+export function parseTxtRecords(text: string): TxtRecord[] {
+  return splitIntoBlocks(splitLines(text)).map(parseKvBlock).filter((r) => Object.keys(r).length > 0);
+}
+
 export function parseTikTokTxt(text: string): TxtParsed {
-  const lines = text.split("\n").map((l) => (l.length && l.charAt(l.length - 1) === "\r" ? l.slice(0, -1) : l));
+  const lines = splitLines(text);
   while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
   if (lines.length === 0 || (lines.length === 1 && isEmptySentinel(lines[0]))) return null;
 

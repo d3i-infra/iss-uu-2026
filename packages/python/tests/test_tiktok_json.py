@@ -104,3 +104,44 @@ def test_block_list_and_favorite_hashtags():
 def test_settings_under_profile_and_settings_are_found_too():
     export = {"Profile And Settings": {"Settings": {"SettingsMap": {"ScreenTime": {"Daily Screen Time": "Off"}}}}}
     assert _tables(export)["tiktok_screen_time"].values.tolist() == [["Daily Screen Time", "Off"]]
+
+
+def test_screen_time_record_list_gives_one_row_per_setting():
+    export = {"Profile And Settings": {"Settings": {"SettingsMap": {"ScreenTime": [{
+        "DailyScreenTimeLimit": "120", "DailyScreenTimeToggleStatus": "On", "SleepHoursDuration": "N/A",
+        "SleepHoursToggleStatus": "N/A", "WeeklyScreenTimeUpdatesToggleStatus": "Off",
+    }]}}}}
+    assert _tables(export)["tiktok_screen_time"].values.tolist() == [
+        ["Daily screen time", "On"],
+        ["Daily screen time limit", "120"],
+        ["Sleep hours", ""],
+        ["Sleep hours duration", ""],
+        ["Weekly screen time updates", "Off"],
+    ]
+
+
+def test_pipe_separated_interests_give_one_row_each():
+    export = {"Profile And Settings": {"Settings": {"SettingsMap": {"Interests": "Comedy|Music"}}}}
+    assert _tables(export)["tiktok_content_preferences"].values.tolist() == [
+        ["Interests", "", "Comedy"],
+        ["Interests", "", "Music"],
+    ]
+
+
+def test_na_title_is_an_empty_cell():
+    export = {"Post": {"Posts": {"VideoList": [{"Date": "2026-02-01 12:00:00", "Link": "https://p/1", "Title": "N/A"}]}}}
+    assert list(_tables(export)["tiktok_posts"]["Title"]) == [""]
+
+
+def test_a_renamed_user_data_json_is_read():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("__MACOSX/._user_data_tiktok-Dutch.json", "not json")
+        z.writestr("user_data_tiktok-Dutch.json", json.dumps(EXPORT))
+    buf.seek(0)
+    validation = tiktok.validate_tiktok_zip(buf)
+    assert validation.get_status_code_id() == 0
+    assert validation.current_ddp_category.id == "json_en"
+    buf.seek(0)
+    result = tiktok.extraction(buf, validation)
+    assert {t.id for t in result.tables} >= {"tiktok_username", "tiktok_posts", "tiktok_login_history"}

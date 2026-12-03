@@ -26,9 +26,77 @@ test("posts from JSON combine posts, deleted posts and reposts in export order, 
   ]);
 });
 
-test("posts are JSON-only: a TXT export yields none", () => {
-  const exp = txtExport("en", { "Settings.txt": "Private Account: Off\n" });
-  expect(extractTable("tiktok_posts", exp, counter()).rows).toEqual([]);
+// The TXT layouts below follow the English and Dutch exports of 2026-11 (values synthetic).
+test("posts and reposts from an English and a Dutch TXT export", () => {
+  const want = [
+    ["2026-10-15 10:37:49", "Post", "", "https://p/1", "1", "Everyone"],
+    ["2026-11-07 10:42:13", "Repost", "", "https://r/1", "", ""],
+  ];
+  const en = txtExport("en", {
+    "Posts.txt": "Date: 2026-10-15 08:37:49 UTC\nLink: https://p/1\nLike(s): 1\nWho can view: Everyone\nTitle: N/A\n\n",
+    "Recently Deleted Posts.txt": "You have no data in this section\n",
+    "Reposts.txt": "Creation Time: 2026-11-07 09:42:13 UTC\nLink: https://r/1\n\n\n",
+  });
+  const nl = txtExport("nl", {
+    "Berichten.txt": "Datum: 2026-10-15 08:37:49 UTC\nLink: https://p/1\nLike(s): 1\nWie kan dit bekijken: Everyone\nTitel: N/A\n\n",
+    "Onlangs verwijderde berichten.txt": "Er staan geen gegevens in dit gedeelte\n",
+    "Herplaatsingen.txt": "Aanmaaktijd: 2026-11-07 09:42:13 UTC\nLink: https://r/1\n\n\n",
+  });
+  expect(extractTable("tiktok_posts", en, counter()).rows).toEqual(want);
+  expect(extractTable("tiktok_posts", nl, counter()).rows).toEqual(want);
+});
+
+test("login history, block list and favorite hashtags from TXT exports", () => {
+  const en = txtExport("en", {
+    "Login History.txt": "Date: 2026-05-24 20:03:05 UTC\nIP: 203.0.113.7\nDevice Model: iPhone14,6\nDevice System: iOS 18.0.1\nNetwork Type: 5g\nCarrier: \n\n",
+    "Block List.txt": "Date: 2026-01-02 10:00:00 UTC\nUsername: blocked_one\n\n",
+    "Favourite Hashtags.txt": "Date: 2026-01-02 10:00:00 UTC\nLink: https://h/fyp\n\n",
+  });
+  const nl = txtExport("nl", {
+    "Inloggeschiedenis.txt": "Datum: 2026-05-24 20:03:05 UTC\nIP: 203.0.113.7\nApparaatmodel: iPhone14,6\nApparaatsysteem: iOS 18.0.1\nNetwerktype: 5g\nProvider: \n\n",
+    "Blokkeringslijst.txt": "Datum: 2026-01-02 10:00:00 UTC\nGebruikersnaam: blocked_one\n\n",
+    "Favoriete hashtags.txt": "Datum: 2026-01-02 10:00:00 UTC\nLink: https://h/fyp\n\n",
+  });
+  for (const exp of [en, nl]) {
+    const login = extractTable("tiktok_login_history", exp, counter());
+    expect(login.rows).toEqual([["2026-05-24 22:03:05", "iPhone14,6", "iOS 18.0.1", "5g", ""]]);
+    expect(JSON.stringify(login.rows)).not.toContain("203.0.113.7");
+    expect(extractTable("tiktok_block_list", exp, counter()).rows).toEqual([["2026-01-02 11:00:00", "blocked_one"]]);
+    expect(extractTable("tiktok_favorite_hashtags", exp, counter()).rows).toEqual([["2026-01-02 11:00:00", "https://h/fyp"]]);
+  }
+});
+
+const EN_SETTINGS = "Private Account: Disabled\n\nContent Preferences\nVideo Languages Preferences: []\nInterests: Comedy|Music\n" +
+  "Keyword filters for videos in For You feed: [Gore]\n\nFamily Pairing account type: N/A\n\n" +
+  "Daily screen time: On\nDaily screen time limit: 120\nSleep hours: N/A\nSleep hours duration: N/A\nWeekly screen time updates: Off\n";
+const NL_SETTINGS = "Privéaccount: Disabled\n\nContentvoorkeuren\nVoorkeuren voor videotalen: []\nInteresses: Comedy|Music\n" +
+  "Trefwoordfilters voor video's in de 'Voor jou'-feed: [Gore]\n\nAccounttype Gezinskoppeling: N/A\n\n" +
+  "Dagelijkse schermtijd: On\nLimiet dagelijkse schermtijd: 120\nSlaapuren: N/A\nDuur slaapuren: N/A\nWekelijkse schermtijdupdates: Off\n";
+const SCREEN_TIME_ROWS = [
+  ["Daily screen time", "On"], ["Daily screen time limit", "120"], ["Sleep hours", ""],
+  ["Sleep hours duration", ""], ["Weekly screen time updates", "Off"],
+];
+
+test("settings read the same from English and Dutch TXT, under English names", () => {
+  for (const exp of [txtExport("en", { "Settings.txt": EN_SETTINGS }), txtExport("nl", { "Instellingen.txt": NL_SETTINGS })]) {
+    expect(extractTable("tiktok_content_preferences", exp, counter()).rows).toEqual([
+      ["Content preferences", "Video Languages Preferences", ""],
+      ["Content preferences", "Keyword filters for videos in For You feed", "Gore"],
+      ["Interests", "", "Comedy"],
+      ["Interests", "", "Music"],
+    ]);
+    expect(extractTable("tiktok_screen_time", exp, counter()).rows).toEqual(SCREEN_TIME_ROWS);
+  }
+});
+
+test("a JSON ScreenTime record list gives one row per setting under the TXT names", () => {
+  const exp = jsonExport({ "Profile And Settings": { Settings: { SettingsMap: {
+    Interests: "Comedy|Music",
+    ScreenTime: [{ DailyScreenTimeLimit: "120", DailyScreenTimeToggleStatus: "On", SleepHoursDuration: "N/A",
+      SleepHoursToggleStatus: "N/A", WeeklyScreenTimeUpdatesToggleStatus: "Off" }],
+  } } } });
+  expect(extractTable("tiktok_screen_time", exp, counter()).rows).toEqual(SCREEN_TIME_ROWS);
+  expect(extractTable("tiktok_content_preferences", exp, counter()).rows).toEqual([["Interests", "", "Comedy"], ["Interests", "", "Music"]]);
 });
 
 test("missing section is an empty table without error", () => {

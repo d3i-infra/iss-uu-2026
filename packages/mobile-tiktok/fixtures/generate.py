@@ -26,7 +26,6 @@ import pandas as pd
 sys.modules.setdefault("js", MagicMock())
 
 from port.helpers import extraction_helpers as eh
-from port.helpers.validate import validate_zip
 from port.platforms import tiktok
 
 OUT = Path(__file__).resolve().parent / "generated"
@@ -117,7 +116,20 @@ def txt_export(lang: str) -> dict[str, str]:
         base = "TikTok"
         return {
             f"{base}/Profile and Settings/Profile Information.txt": f"Username: {USERNAME}\nNickname: Synth\n",
-            f"{base}/Profile and Settings/Settings.txt": "Private Account: Off\n\nContent Preferences:\nKeyword filters for videos in For You feed: [cats, dogs]\nKeyword filters for videos in Following feed: []\n\nScreen Time:\nDaily Screen Time: 60 minutes\n",
+            f"{base}/Profile and Settings/Settings.txt": "Private Account: Off\n\nContent Preferences\nVideo Languages Preferences: []\nInterests: Sports|Music\nKeyword filters for videos in For You feed: [cats, dogs]\nKeyword filters for videos in Following feed: []\n\nFamily Pairing account type: N/A\n\nDaily screen time: On\nDaily screen time limit: 60\nSleep hours: N/A\nWeekly screen time updates: Off\n",
+            # Posts differ in their fields (a location on one only), as real exports do.
+            f"{base}/Posts/Posts.txt": records([
+                {"Date": d[1], "Link": "https://p/1", "Like(s)": 5, "Who can view": "Everyone", "Location": "Utrecht", "Title": f"Hi {USERNAME.upper()}, write a.b@c.de"},
+                {"Date": d[2], "Link": "https://p/2", "Like(s)": "N/A", "Who can view": "Friends", "Title": "N/A"},
+            ]),
+            f"{base}/Posts/Recently Deleted Posts.txt": "You have no data in this section\n",
+            f"{base}/Your Activity/Reposts.txt": records([{"Creation Time": d[5], "Link": "https://r/1"}]),
+            f"{base}/Your Activity/Login History.txt": records([
+                {"Date": x, "IP": "203.0.113.7", "Device Model": "iPhone14,6", "Device System": "iOS 18", "Network Type": "Wi-Fi", "Carrier": "" if i % 2 else "KPN"}
+                for i, x in enumerate(d)
+            ]),
+            f"{base}/Profile and Settings/Block List.txt": records([{"Date": d[4], "Username": "blocked_one"}]),
+            f"{base}/Likes and Favourites/Favourite Hashtags.txt": records([{"Date": d[0], "Link": "https://h/fyp"}]),
             f"{base}/Your Activity/Activity Summary.txt": "(Note: counts since registration\n\nVideos shared since account registration: 0\nVideos watched to the end since account registration: 1234\nVideos commented on since account registration: 7\n",
             f"{base}/Your Activity/Watch History.txt": records([{"Date": x, "Link": f"https://www.tiktokv.com/share/video/{i}/"} for i, x in enumerate(d)]),
             f"{base}/Likes and Favorites/Favorite Videos.txt": records([{"Date": d[3], "Link": "https://f/1"}]),
@@ -135,7 +147,18 @@ def txt_export(lang: str) -> dict[str, str]:
     base = "TikTok"
     return {
         f"{base}/Profiel en instellingen/Profielinformatie.txt": f"Gebruikersnaam: {USERNAME}\nBijnaam: Synth\n",
-        f"{base}/Profiel en instellingen/Instellingen.txt": "Privéaccount: Uit\n\nContentvoorkeuren:\nTrefwoordfilters voor video's in de 'Voor jou'-feed: [katten, honden]\n",
+        f"{base}/Profiel en instellingen/Instellingen.txt": "Privéaccount: Uit\n\nContentvoorkeuren\nVoorkeuren voor videotalen: []\nInteresses: Sport|Muziek\nTrefwoordfilters voor video's in de 'Voor jou'-feed: [katten, honden]\n\nDagelijkse schermtijd: On\nLimiet dagelijkse schermtijd: 60\nDuur slaapuren: N/A\n",
+        f"{base}/Berichten/Berichten.txt": records([
+            {"Datum": d[1], "Link": "https://p/1", "Like(s)": 5, "Wie kan dit bekijken": "Everyone", "Titel": f"Hoi {USERNAME}, mail a.b@c.de"},
+        ]),
+        f"{base}/Berichten/Onlangs verwijderde berichten.txt": records([{"Datum": d[3], "Link": "https://p/3", "Titel": "weg"}]),
+        f"{base}/Jouw activiteit/Herplaatsingen.txt": records([{"Aanmaaktijd": d[5], "Link": "https://r/1"}]),
+        f"{base}/Jouw activiteit/Inloggeschiedenis.txt": records([
+            {"Datum": x, "IP": "203.0.113.7", "Apparaatmodel": "iPhone14,6", "Apparaatsysteem": "iOS 18", "Netwerktype": "5g", "Provider": ""}
+            for x in d[:3]
+        ]),
+        f"{base}/Profiel en instellingen/Blokkeringslijst.txt": "Er staan geen gegevens in dit gedeelte\n",
+        f"{base}/Likes en favorieten/Favoriete hashtags.txt": records([{"Datum": d[2], "Link": "https://h/fyp"}]),
         f"{base}/Je activiteit/Samenvatting van activiteit.txt": "Video's gedeeld sinds accountregistratie: 0\nVideo's tot het einde bekeken sinds accountregistratie: 1234\nVideo's waarop is gereageerd sinds accountregistratie: 7\n",
         f"{base}/Je activiteit/Kijkgeschiedenis.txt": records([{"Datum": x, "Link": f"https://www.tiktokv.com/share/video/{i}/"} for i, x in enumerate(d)]),
         f"{base}/Likes en favorieten/Favoriete video's.txt": records([{"Datum": d[3], "Link": "https://f/1"}]),
@@ -161,7 +184,7 @@ def write_zip(path: Path, members: dict[str, str]) -> None:
             zf.writestr(name, text.encode("utf-8"))
 
 def expected(zip_path: Path, username: str | None = USERNAME) -> dict:
-    validation = validate_zip(tiktok.DDP_CATEGORIES, str(zip_path))
+    validation = tiktok.validate_tiktok_zip(io.BytesIO(zip_path.read_bytes()))
     result = tiktok.extraction(io.BytesIO(zip_path.read_bytes()), validation)
     tables = []
     for table in result.tables:

@@ -14,6 +14,15 @@ test("detects a JSON export under either filename", () => {
   expect(b.kind).toBe("json");
 });
 
+test("a renamed user_data*.json is read; macOS resource forks are not", () => {
+  const e = openExport(zip({ "__MACOSX/._user_data_tiktok-Dutch.json": "x", "user_data_tiktok-Dutch.json": '{"a":1}' }));
+  expect(e).toEqual({ kind: "json", data: { a: 1 } });
+});
+
+test("two renamed user_data*.json files are ambiguous: not a TikTok export", () => {
+  expect(kindOf(() => openExport(zip({ "user_data_a.json": "{}", "user_data_b.json": "{}" })))).toBe("not_tiktok");
+});
+
 test("prefers user_data_tiktok.json when both exist", () => {
   const e = openExport(zip({ "user_data_tiktok.json": '{"a":1}', "user_data.json": '{"b":2}' }));
   expect(e).toEqual({ kind: "json", data: { a: 1 } });
@@ -105,9 +114,19 @@ test("loadExport reads a real File through FileReader", async () => {
   expect(e).toEqual({ kind: "json", data: { ok: true } });
 });
 
-test("TXT_FILES lists both languages: activity summary, profile and settings", () => {
-  expect(TXT_FILES.en).toEqual(["Activity Summary.txt", "Profile Information.txt", "Settings.txt"]);
-  expect(TXT_FILES.nl).toEqual(["Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt"]);
+// Mirrors DDP_CATEGORIES in packages/python/port/platforms/tiktok.py and the sets in
+// packages/python/tests/test_tiktok_validation.py, kept in sync by hand.
+test("TXT_FILES lists every file the extractors read, in both languages", () => {
+  expect(TXT_FILES.en).toEqual([
+    "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
+    "Posts.txt", "Recently Deleted Posts.txt", "Reposts.txt",
+    "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
+  ]);
+  expect(TXT_FILES.nl).toEqual([
+    "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
+    "Berichten.txt", "Onlangs verwijderde berichten.txt", "Herplaatsingen.txt",
+    "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
+  ]);
 });
 
 test("a TXT export holding only dropped sections is not recognized", () => {

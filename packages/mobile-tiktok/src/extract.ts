@@ -1,7 +1,7 @@
 import type { Export, Language } from "./archive";
 import { TABLES } from "./config";
 import { get, getFirst, itemGet, isRecord, cellText } from "./lookup";
-import { parseTikTokTxt } from "./txt";
+import { parseTikTokTxt, parseTxtRecords } from "./txt";
 import { utcTimestampToDatetimeString } from "./timestamps";
 import { redactText } from "./redact";
 
@@ -27,12 +27,22 @@ function itemDate(item: unknown, errors: Counter, ...keys: string[]): string {
 }
 
 
-function txtMap(src: Source, nl: string, en: string): unknown {
+// Python _txt_raw: the first file present among the export language's names.
+function txtText(src: Source, nl: string[], en: string[]): string | null {
   if (src.kind !== "txt") return null;
-  const name = src.language === "nl" ? nl : en;
-  const text = src.files[name];
-  if (text === undefined) return null;
-  return parseTikTokTxt(text);
+  const names = src.language === "nl" ? nl : en;
+  for (const name of names) if (src.files[name] !== undefined) return src.files[name];
+  return null;
+}
+
+function txtMap(src: Source, nl: string[], en: string[]): unknown {
+  const text = txtText(src, nl, en);
+  return text === null ? null : parseTikTokTxt(text);
+}
+
+function txtRecords(src: Source, nl: string[], en: string[]): Items {
+  const text = txtText(src, nl, en);
+  return text === null ? [] : parseTxtRecords(text);
 }
 
 function listItems(v: unknown): Items | null {
@@ -66,6 +76,8 @@ function findKey(node: unknown, key: string): unknown {
   return undefined;
 }
 
+const NA = ["n/a", "n.v.t."];
+
 function absent(v: unknown): boolean { return v === undefined || v === null; }
 
 // Python truthiness, for the `x or None` / `if not x` guards the desktop uses.
@@ -85,9 +97,10 @@ function firstList(node: unknown): Items | null {
   return null;
 }
 
-// Python _cell: lists ", "-joined, records as "k: v" pairs, absence as "".
+// Python _cell: lists ", "-joined, records as "k: v" pairs, absence (N/A too) as "".
 function pyCell(v: unknown): string {
   if (absent(v)) return "";
+  if (typeof v === "string" && NA.indexOf(v.trim().toLowerCase()) >= 0) return "";
   if (Array.isArray(v)) return v.map(pyCell).join(", ");
   if (isRecord(v)) return Object.keys(v).map((k) => k + ": " + pyCell(v[k])).join("; ");
   if (v === true) return "True";
@@ -101,7 +114,7 @@ function settingsMap(src: Source): { [k: string]: unknown } {
   let settings: unknown;
   if (src.kind === "json") settings = findKey(src.data, "SettingsMap");
   else {
-    const parsed = txtMap(src, "Instellingen.txt", "Settings.txt");
+    const parsed = txtMap(src, ["Instellingen.txt"], ["Settings.txt"]);
     if (isRecord(parsed)) {
       const out: { [k: string]: unknown } = {};
       for (const k of Object.keys(parsed)) out[k.replace(/:+$/, "").trim()] = parsed[k];
@@ -111,9 +124,71 @@ function settingsMap(src: Source): { [k: string]: unknown } {
   return isRecord(settings) ? settings : {};
 }
 
+// Python CONTENT_PREFERENCE_NAMES / INTEREST_NAMES / SCREEN_TIME_NAMES: each
+// setting's table name and the names it has in JSON, English and Dutch TXT.
+// Listing order is the screen time table's row order.
+type Names = [string, string[]][];
+const CONTENT_PREFERENCE_NAMES: Names = [
+  ["Video Languages Preferences", ["Video Languages Preferences", "Voorkeuren voor videotalen"]],
+  ["Keyword filters for videos in For You feed", [
+    "Keyword filters for videos in For You feed", "Trefwoordfilters voor video's in de 'Voor jou'-feed"]],
+  ["Keyword filters for videos in Following feed", [
+    "Keyword filters for videos in Following feed", "Trefwoordfilters voor video's in de 'Volgend'-feed"]],
+];
+const INTEREST_NAMES = ["Interests", "Interesses"];
+const SCREEN_TIME_NAMES: Names = [
+  ["Daily screen time", ["DailyScreenTimeToggleStatus", "Daily screen time", "Dagelijkse schermtijd"]],
+  ["Daily screen time limit", ["DailyScreenTimeLimit", "Daily screen time limit", "Limiet dagelijkse schermtijd"]],
+  ["Sleep hours", ["SleepHoursToggleStatus", "Sleep hours", "Slaapuren"]],
+  ["Sleep hours duration", ["SleepHoursDuration", "Sleep hours duration", "Duur slaapuren"]],
+  ["Weekly screen time updates", [
+    "WeeklyScreenTimeUpdatesToggleStatus", "Weekly screen time updates", "Wekelijkse schermtijdupdates"]],
+];
+
+function has(o: { [k: string]: unknown }, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); }
+
+// Python _setting_name.
+function settingName(key: string, names: Names): string {
+  for (const [name, aliases] of names) if (aliases.indexOf(key) >= 0) return name;
+  return key;
+}
+
+// Python _interests: "Comedy|Music", or an older export's list.
+function interests(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map(pyCell).filter((c) => c !== "");
+  if (typeof v === "string") return v.split("|").filter((p) => p.trim() !== "" && pyCell(p) !== "").map((p) => p.trim());
+  return [];
+}
+
+// Python screen_time_to_df's rows.
+function screenTimeRows(settings: { [k: string]: unknown }): string[][] {
+  const section = itemGet(settings, "ScreenTime", "Screen Time", "Schermtijd");
+  const values: { [k: string]: unknown } = {};
+  for (const record of Array.isArray(section) ? section : [section]) {
+    if (isRecord(record)) for (const k of Object.keys(record)) values[k] = record[k];
+  }
+  // TXT writes screen time as an unheaded block, left at the top level among
+  // every other setting: take only the names known to be screen time.
+  for (const [, aliases] of SCREEN_TIME_NAMES) {
+    for (const alias of aliases) if (has(settings, alias) && !has(values, alias)) values[alias] = settings[alias];
+  }
+  const rows: string[][] = [];
+  const known: string[] = [];
+  for (const [name, aliases] of SCREEN_TIME_NAMES) {
+    const present = aliases.filter((a) => has(values, a));
+    if (present.length) rows.push([name, pyCell(values[present[0]])]);
+    known.push(...aliases);
+  }
+  for (const k of Object.keys(values)) if (known.indexOf(k) < 0) rows.push([k, pyCell(values[k])]);
+  return rows;
+}
+
 // Python _setting_rows.
 function settingRows(category: string, value: unknown): string[][] {
-  if (isRecord(value)) return Object.keys(value).map((k) => [category, k, pyCell(value[k])]);
+  if (isRecord(value)) {
+    return Object.keys(value).filter((k) => INTEREST_NAMES.indexOf(k) < 0)
+      .map((k) => [category, settingName(k, CONTENT_PREFERENCE_NAMES), pyCell(value[k])]);
+  }
   if (Array.isArray(value)) return value.map((v) => [category, "", pyCell(v)]);
   if (absent(value) || value === "") return [];
   return [[category, "", pyCell(value)]];
@@ -129,7 +204,7 @@ const extractors: { [name: string]: Extractor } = {
       if (src.kind === "json") {
         profile = getFirst(src.data, [["Profile", "Profile And Settings"], ["Profile Info", "Profile Information"], "ProfileMap"]);
         if (!isRecord(profile)) profile = findKey(src.data, "ProfileMap");
-      } else profile = txtMap(src, "Profielinformatie.txt", "Profile Information.txt");
+      } else profile = txtMap(src, ["Profielinformatie.txt"], ["Profile Information.txt"]);
       if (!isRecord(profile)) return [];
       const u = itemGet(profile, "userName", "UserName", "Username", "Gebruikersnaam");
       return typeof u === "string" && u.trim() !== "" ? [[u.trim()]] : [];
@@ -140,7 +215,7 @@ const extractors: { [name: string]: Extractor } = {
     const columns = ["Metric", "Count"];
     let summary: unknown;
     if (src.kind === "json") summary = get(src.data, ACTIVITY, "Activity Summary", "ActivitySummaryMap");
-    else summary = txtMap(src, "Samenvatting van activiteit.txt", "Activity Summary.txt");
+    else summary = txtMap(src, ["Samenvatting van activiteit.txt"], ["Activity Summary.txt"]);
     if (!isRecord(summary) || Object.keys(summary).length === 0) return { columns, rows: [] };
     const s = summary;
     const priority: [string, string[]][] = [
@@ -161,26 +236,36 @@ const extractors: { [name: string]: Extractor } = {
 
   posts_to_df(src, errors) {
     const columns = ["Date", "Type", "Title", "Link", "Likes", "WhoCanView"];
-    if (src.kind !== "json") return { columns, rows: [] };
-    const data = src.data;
     return { columns, rows: rowsOf(errors, () => {
-      const postRoot = get(data, ["Post", "Posts"]);
       const sections: [string, unknown][] = [];
-      if (isRecord(postRoot)) {
-        sections.push(["Post", postRoot["Posts"]]);
-        sections.push(["Recently deleted post", postRoot["Recently Deleted Posts"]]);
-        sections.push(["Story", getFirst(postRoot, ["Story"], ["Stories"])]);
+      if (src.kind === "json") {
+        const data = src.data;
+        const postRoot = get(data, ["Post", "Posts"]);
+        if (isRecord(postRoot)) {
+          sections.push(["Post", postRoot["Posts"]]);
+          sections.push(["Recently deleted post", postRoot["Recently Deleted Posts"]]);
+          sections.push(["Story", getFirst(postRoot, ["Story"], ["Stories"])]);
+        }
+        let reposts = getFirst(data, [ACTIVITY, "Reposts", "RepostList"]);
+        if (absent(reposts)) reposts = findKey(data, "RepostList");
+        sections.push(["Repost", reposts]);
+      } else {
+        sections.push(["Post", txtRecords(src, ["Berichten.txt"], ["Posts.txt"])]);
+        sections.push(["Recently deleted post", txtRecords(src, ["Onlangs verwijderde berichten.txt"], ["Recently Deleted Posts.txt"])]);
+        sections.push(["Repost", txtRecords(src, ["Herplaatsingen.txt"], ["Reposts.txt"])]);
       }
-      let reposts = getFirst(data, [ACTIVITY, "Reposts", "RepostList"]);
-      if (absent(reposts)) reposts = findKey(data, "RepostList");
-      sections.push(["Repost", reposts]);
       const rows: unknown[][] = [];
       for (const [kind, node] of sections) {
         const items = firstList(node);
         if (!items || items.length === 0) continue;
         for (const item of items) {
           if (!isRecord(item)) continue;
-          rows.push([itemDate(item, errors), kind, itemGet(item, "Title", "Description"), itemGet(item, "Link", "VideoLink", "Url"), pyCell(itemGet(item, "Likes", "LikesCount")), pyCell(itemGet(item, "WhoCanView"))]);
+          rows.push([
+            itemDate(item, errors, "Date", "Datum", "Creation Time", "Aanmaaktijd"), kind,
+            pyCell(itemGet(item, "Title", "Description", "Titel")), itemGet(item, "Link", "VideoLink", "Url"),
+            pyCell(itemGet(item, "Likes", "LikesCount", "Like(s)")),
+            pyCell(itemGet(item, "WhoCanView", "Who can view", "Wie kan dit bekijken")),
+          ]);
         }
       }
       return rows;
@@ -191,48 +276,63 @@ const extractors: { [name: string]: Extractor } = {
     const columns = ["Category", "Setting", "Value"];
     const settings = settingsMap(src);
     if (Object.keys(settings).length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () =>
-      settingRows("Content preferences", orNull(itemGet(settings, "Content Preferences", "Contentvoorkeuren")))
-        .concat(settingRows("Interests", orNull(itemGet(settings, "Interests", "Interesses"))))) };
+    return { columns, rows: rowsOf(errors, () => {
+      const preferences = orNull(itemGet(settings, "Content Preferences", "Contentvoorkeuren"));
+      let picked = itemGet(settings, ...INTEREST_NAMES);
+      if (!truthy(picked) && isRecord(preferences)) picked = itemGet(preferences, ...INTEREST_NAMES);
+      return settingRows("Content preferences", preferences)
+        .concat(interests(picked).map((i) => ["Interests", "", i]));
+    }) };
   },
 
   favorite_hashtags_to_df(src, errors) {
     const columns = ["Date", "Link"];
-    if (src.kind !== "json") return { columns, rows: [] };
-    let items = getFirst(src.data, ["Likes and Favorites", "Favorite Hashtags", "FavoriteHashtagList"], [ACTIVITY, "Favorite Hashtags", "FavoriteHashtagList"]);
-    if (absent(items)) items = findKey(src.data, "FavoriteHashtagList");
+    let items: unknown;
+    if (src.kind === "json") {
+      items = getFirst(src.data, ["Likes and Favorites", "Favorite Hashtags", "FavoriteHashtagList"], [ACTIVITY, "Favorite Hashtags", "FavoriteHashtagList"]);
+      if (absent(items)) items = findKey(src.data, "FavoriteHashtagList");
+    } else items = txtRecords(src, ["Favoriete hashtags.txt"], ["Favourite Hashtags.txt", "Favorite Hashtags.txt"]);
     const list = listItems(items);
     if (!list || list.length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "Link", "HashtagLink", "Name")])) };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "Link", "HashtagLink", "Hashtag Link", "Name", "Hashtag Name")])) };
   },
 
   screen_time_to_df(src, errors) {
     const columns = ["Setting", "Value"];
     const settings = settingsMap(src);
     if (Object.keys(settings).length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () =>
-      settingRows("", orNull(itemGet(settings, "ScreenTime", "Screen Time", "Schermtijd"))).map((r) => [r[1], r[2]])) };
+    return { columns, rows: rowsOf(errors, () => screenTimeRows(settings)) };
   },
 
   block_list_to_df(src, errors) {
     const columns = ["Date", "UserName"];
-    if (src.kind !== "json") return { columns, rows: [] };
-    let items = getFirst(src.data, [["Profile And Settings", "App Settings", "Profile"], ["Block List", "Blocklist"], "BlockList"]);
-    if (absent(items)) items = findKey(src.data, "BlockList");
+    let items: unknown;
+    if (src.kind === "json") {
+      items = getFirst(src.data, [["Profile And Settings", "App Settings", "Profile"], ["Block List", "Blocklist"], "BlockList"]);
+      if (absent(items)) items = findKey(src.data, "BlockList");
+    } else items = txtRecords(src, ["Blokkeringslijst.txt"], ["Block List.txt"]);
     const list = listItems(items);
     if (!list || list.length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "UserName", "User Name", "Username")])) };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), pyCell(itemGet(item, "UserName", "User Name", "Username", "Gebruikersnaam"))])) };
   },
 
   // The IP field is never read (additional_data_info.docx).
   login_history_to_df(src, errors) {
     const columns = ["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"];
-    if (src.kind !== "json") return { columns, rows: [] };
-    let items = getFirst(src.data, [ACTIVITY, "Login History", "LoginHistoryList"]);
-    if (absent(items)) items = findKey(src.data, "LoginHistoryList");
+    let items: unknown;
+    if (src.kind === "json") {
+      items = getFirst(src.data, [ACTIVITY, "Login History", "LoginHistoryList"]);
+      if (absent(items)) items = findKey(src.data, "LoginHistoryList");
+    } else items = txtRecords(src, ["Inloggeschiedenis.txt"], ["Login History.txt"]);
     const list = listItems(items);
     if (!list || list.length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), itemGet(item, "DeviceModel"), itemGet(item, "DeviceSystem"), itemGet(item, "NetworkType"), itemGet(item, "Carrier")])) };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [
+      itemDate(item, errors),
+      pyCell(itemGet(item, "DeviceModel", "Device Model", "Apparaatmodel")),
+      pyCell(itemGet(item, "DeviceSystem", "Device System", "Apparaatsysteem")),
+      pyCell(itemGet(item, "NetworkType", "Network Type", "Netwerktype")),
+      pyCell(itemGet(item, "Carrier", "Provider")),
+    ])) };
   },
 };
 
@@ -245,7 +345,7 @@ export function extractUsername(exp: Export): string | null {
       ["Profile", "Profile Info", "ProfileMap", "userName"],
       ["Profile And Settings", "Profile Information", "ProfileMap", "userName"]);
   } else {
-    const parsed = txtMap(exp, "Profielinformatie.txt", "Profile Information.txt");
+    const parsed = txtMap(exp, ["Profielinformatie.txt"], ["Profile Information.txt"]);
     if (isRecord(parsed)) v = getFirst(parsed, ["Username"], ["Gebruikersnaam"], ["username"]);
   }
   return typeof v === "string" && v.trim() !== "" ? v.trim() : null;

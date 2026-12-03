@@ -9,8 +9,8 @@
       "en",
       "nl"
     ],
-    "description": "Handles DDPs in English and Dutch. Ask participants for the JSON format: it carries every table, TXT only the username, activity summary and settings. For the JSON format, both user_data.json and user_data_tiktok.json are tried automatically. If you find anything wrong with the data donation flows, please report to datadonation@uu.nl and they will be fixed!",
-    "time_last_tested": "not yet tested on a real export"
+    "description": "Handles DDPs in English and Dutch, in the JSON as well as the TXT format; both carry every table. For the JSON format, user_data_tiktok.json, user_data.json and any other user_data*.json are tried automatically. If you find anything wrong with the data donation flows, please report to datadonation@uu.nl and they will be fixed!",
+    "time_last_tested": "2026-12-03, on English and Dutch JSON and TXT exports"
   },
   "tables": [
     {
@@ -134,7 +134,7 @@
       "extractor": "posts_to_df",
       "documentation": {
         "summary": "Each row is one post, recently deleted post, story or repost by the participant.",
-        "source_file": "user_data_tiktok.json or user_data.json (Post; Your Activity > Reposts)",
+        "source_file": "user_data_tiktok.json or user_data.json (Post; Your Activity > Reposts), or Posts.txt, Recently Deleted Posts.txt and Reposts.txt",
         "columns": {
           "Date": "Timestamp of when the item was posted or reposted.",
           "Type": "Post, Recently deleted post, Story or Repost.",
@@ -203,7 +203,7 @@
       "extractor": "favorite_hashtags_to_df",
       "documentation": {
         "summary": "Each row is one hashtag the participant saved as a favorite.",
-        "source_file": "user_data_tiktok.json or user_data.json (Likes and Favorites > Favorite Hashtags)",
+        "source_file": "user_data_tiktok.json or user_data.json (Likes and Favorites > Favorite Hashtags), or Favourite Hashtags.txt",
         "columns": {
           "Date": "Timestamp of when the hashtag was saved.",
           "Link": "Link to the hashtag page."
@@ -263,7 +263,7 @@
       "extractor": "block_list_to_df",
       "documentation": {
         "summary": "Each row is one account the participant blocked on TikTok.",
-        "source_file": "user_data_tiktok.json or user_data.json (Profile And Settings > Block List)",
+        "source_file": "user_data_tiktok.json or user_data.json (Profile And Settings > Block List), or Block List.txt",
         "columns": {
           "Date": "Timestamp of when the account was blocked.",
           "UserName": "Username of the blocked account."
@@ -332,7 +332,7 @@
       "extractor": "login_history_to_df",
       "documentation": {
         "summary": "Each row is one login (activity session) of the participant. IP addresses are removed.",
-        "source_file": "user_data_tiktok.json or user_data.json (Your Activity > Login History)",
+        "source_file": "user_data_tiktok.json or user_data.json (Your Activity > Login History), or Login History.txt",
         "columns": {
           "Date": "Timestamp of the login.",
           "DeviceModel": "Device model used.",

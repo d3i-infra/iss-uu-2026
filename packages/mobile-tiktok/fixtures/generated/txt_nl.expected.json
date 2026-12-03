@@ -10,8 +10,24 @@
    "data_frame": "{\"Metric\":{\"0\":\"Video's die je helemaal hebt bekeken sinds je je account hebt gemaakt\",\"1\":\"Video's waarop je hebt gereageerd sinds je je account hebt gemaakt\",\"2\":\"Video's die je hebt gedeeld sinds je je account hebt gemaakt\"},\"Count\":{\"0\":1234,\"1\":7,\"2\":0}}"
   },
   {
+   "id": "tiktok_posts",
+   "data_frame": "{\"Date\":{\"1\":\"2026-10-25 02:00:00\",\"0\":\"2026-03-29 03:00:00\",\"2\":\"2024-06-15 14:00:00\"},\"Type\":{\"1\":\"Recently deleted post\",\"0\":\"Post\",\"2\":\"Repost\"},\"Title\":{\"1\":\"weg\",\"0\":\"Hoi [user], mail [email]\",\"2\":\"\"},\"Link\":{\"1\":\"https:\\/\\/p\\/3\",\"0\":\"https:\\/\\/p\\/1\",\"2\":\"https:\\/\\/r\\/1\"},\"Likes\":{\"1\":\"\",\"0\":\"5\",\"2\":\"\"},\"WhoCanView\":{\"1\":\"\",\"0\":\"Everyone\",\"2\":\"\"}}"
+  },
+  {
    "id": "tiktok_content_preferences",
-   "data_frame": "{\"Category\":{\"0\":\"Content preferences\"},\"Setting\":{\"0\":\"Trefwoordfilters voor video's in de 'Voor jou'-feed\"},\"Value\":{\"0\":\"katten, honden\"}}"
+   "data_frame": "{\"Category\":{\"0\":\"Content preferences\",\"1\":\"Content preferences\",\"2\":\"Interests\",\"3\":\"Interests\"},\"Setting\":{\"0\":\"Video Languages Preferences\",\"1\":\"Keyword filters for videos in For You feed\",\"2\":\"\",\"3\":\"\"},\"Value\":{\"0\":\"\",\"1\":\"katten, honden\",\"2\":\"Sport\",\"3\":\"Muziek\"}}"
+  },
+  {
+   "id": "tiktok_favorite_hashtags",
+   "data_frame": "{\"Date\":{\"0\":\"2026-10-25 02:59:59\"},\"Link\":{\"0\":\"https:\\/\\/h\\/fyp\"}}"
+  },
+  {
+   "id": "tiktok_screen_time",
+   "data_frame": "{\"Setting\":{\"0\":\"Daily screen time\",\"1\":\"Daily screen time limit\",\"2\":\"Sleep hours duration\"},\"Value\":{\"0\":\"On\",\"1\":\"60\",\"2\":\"\"}}"
+  },
+  {
+   "id": "tiktok_login_history",
+   "data_frame": "{\"Date\":{\"2\":\"2026-10-25 02:59:59\",\"1\":\"2026-03-29 03:00:00\",\"0\":\"2026-03-29 01:59:59\"},\"DeviceModel\":{\"2\":\"iPhone14,6\",\"1\":\"iPhone14,6\",\"0\":\"iPhone14,6\"},\"DeviceSystem\":{\"2\":\"iOS 18\",\"1\":\"iOS 18\",\"0\":\"iOS 18\"},\"NetworkType\":{\"2\":\"5g\",\"1\":\"5g\",\"0\":\"5g\"},\"Carrier\":{\"2\":\"\",\"1\":\"\",\"0\":\"\"}}"
   }
  ],
  "errors": {}
