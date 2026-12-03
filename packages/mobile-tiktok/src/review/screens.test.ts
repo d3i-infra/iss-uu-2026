@@ -806,3 +806,11 @@ test("updateFigure does not rebuild the SVG when nothing changed", () => {
   const after = figure(root)!.querySelector("svg");
   expect(after).not.toBe(before);
 });
+
+test("the share button is success green like the desktop's, not primary blue", () => {
+  const { root, s } = setup();
+  s.confirm(new ReviewState([searches]));
+  const donate = root.querySelector("[data-action=donate]") as HTMLElement;
+  expect(donate.className).toContain("bg-success");
+  expect(donate.className).not.toContain("bg-primary");
+});

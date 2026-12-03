@@ -29,6 +29,9 @@ export interface ScreenHandlers {
 // The desktop data collector's two button shapes: auto width, its padding,
 // rounded, Nunito button size from the shared preset.
 const PRIMARY = "inline-block bg-primary text-white pt-15px pb-15px";
+// The desktop's DonateButtons (feldspar donate_buttons.tsx) draws its donate
+// button in success green, not primary blue.
+const DONATE = "inline-block bg-success text-white pt-15px pb-15px";
 const SECONDARY = "inline-block bg-white text-primary border-2 border-primary pt-13px pb-13px";
 const BUTTON = " pl-4 pr-4 font-button text-button rounded cursor-pointer touchstart-sensitive";
 // The desktop's table_selector.tsx search-box-shaped select, and its search
@@ -146,8 +149,8 @@ function deleteIcon(className: string): SVGElement {
   ]);
 }
 
-function button(label: string, action: string, primary: boolean, onClick: () => void): HTMLElement {
-  const b = el("button", (primary ? PRIMARY : SECONDARY) + BUTTON + " mt-3 mr-2", label);
+function button(label: string, action: string, primary: boolean, onClick: () => void, style?: string): HTMLElement {
+  const b = el("button", (style || (primary ? PRIMARY : SECONDARY)) + BUTTON + " mt-3 mr-2", label);
   b.setAttribute("data-action", action);
   b.addEventListener("click", onClick);
   b.addEventListener("touchstart", () => undefined);   // enables :active styling on iOS
@@ -823,7 +826,7 @@ export class Screens {
     });
     page.appendChild(ul);
     page.appendChild(el("p", "font-body text-bodymedium text-grey1", this.tx("donate_question")));
-    page.appendChild(button(this.tx("donate"), "donate", true, () => this.h.onDonate()));
+    page.appendChild(button(this.tx("donate"), "donate", true, () => this.h.onDonate(), DONATE));
     page.appendChild(button(this.tx("decline"), "decline", false, () => this.h.onDecline()));
     page.appendChild(button(this.tx("back"), "back", false, () => this.h.onBack()));
     this.finish();
