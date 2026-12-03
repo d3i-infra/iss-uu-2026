@@ -24,6 +24,15 @@ packages/python/tests/ddp/*
 !packages/python/tests/ddp/.gitkeep
 packages/mobile-tiktok/fixtures/ddp/*
 !packages/mobile-tiktok/fixtures/ddp/.gitkeep
+# Safety net: real exports and study documents under their usual names, anywhere
+# in the tree. Synthetic fixtures are named otherwise (json_en.zip, test.zip, ...).
+/data/
+user_data*.json
+user_data*.json.zip
+twitter-*.zip
+TikTok*.zip
+*.docx
+*.xlsx
 
 # production
 /build

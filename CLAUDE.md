@@ -25,6 +25,13 @@ change establishes a reusable pattern, record it with `adg lean new`.
 > The copy bundled in the `write-adr` plugin serves only that plugin's authoring skills;
 > it is not on PATH. No brief is no excuse.
 
+## No data in version control
+
+Never commit or push real data: no DDPs, participant or researcher test exports, or
+anything derived from them (tables, screenshots, spreadsheets, quoted values). Tests use
+synthetic fixtures only; real exports stay in the git-ignored `fixtures/ddp/` and
+`tests/ddp/` folders (ADR-0014). Check before every push.
+
 ## Project basics
 
 This is iss-jisu-2026, a copy of check-je-feed (itself a fork of algosoc-2026) with two
