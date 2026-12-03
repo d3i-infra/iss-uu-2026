@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>ISS Data Donation Try-out</title>
+  <style>
+    :root {
+      --bg: #f5f5f5; --card: #ffffff; --text: #1a1a1a; --muted: #555555; --line: #e0e0e0;
+      --accent: #4272ef; --warn-bg: #fff3df; --warn-line: #f28d15; --kbd-bg: #eeeeee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161616; --card: #222222; --text: #f0f0f0; --muted: #b0b0b0; --line: #3a3a3a;
+        --accent: #8aa8ff; --warn-bg: #3a2a12; --warn-line: #f28d15; --kbd-bg: #333333;
+      }
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    main { max-width: 760px; margin: 0 auto; padding: 2rem 16px 3rem; }
+    h1 { font-size: 1.75rem; line-height: 1.25; margin-bottom: 1.25rem; }
+    h2 { font-size: 1.2rem; margin: 2.25rem 0 0.75rem; }
+    p, li { margin-bottom: 0.5rem; }
+    ul { padding-left: 1.25rem; }
+    .test-notice { background: var(--warn-bg); border: 2px solid var(--warn-line); border-radius: 8px; padding: 1.25rem; }
+    .test-notice .label { display: inline-block; background: var(--warn-line); color: #000; font-weight: 700; letter-spacing: 0.05em; padding: 0.15rem 0.6rem; border-radius: 4px; margin-bottom: 0.75rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+    a.card { display: block; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; transition: box-shadow 0.15s, transform 0.15s; }
+    a.card:hover, a.card:focus-visible { box-shadow: 0 4px 12px rgba(0,0,0,0.12); transform: translateY(-2px); }
+    .card .name { font-size: 1.25rem; font-weight: 650; color: var(--accent); }
+    .card .desc { color: var(--muted); margin-top: 0.35rem; font-size: 0.95rem; }
+    .browsers { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; }
+    .browsers li { margin-bottom: 0.75rem; }
+    kbd { font-family: ui-monospace, monospace; font-size: 0.85em; background: var(--kbd-bg); border: 1px solid var(--line); border-radius: 4px; padding: 0.05rem 0.35rem; white-space: nowrap; }
+    .muted { color: var(--muted); font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>ISS data donation: try-out site</h1>
+
+  <section class="test-notice" aria-label="This is a test version">
+    <span class="label">TEST VERSION</span>
+    <p><strong>This page is for researchers to try out the data donation task. It is not the study.</strong></p>
+    <ul>
+      <li>Participants will never see this site. The real study runs on <strong>Next</strong>, Eyra's research platform.</li>
+      <li><strong>Nothing you upload here is sent or stored.</strong> Your file is processed in your own browser and the donation step only pretends to succeed.</li>
+      <li>Use it to check the steps, the wording and the tables participants will see. You can use your own export or a test export.</li>
+      <li>The task is shown in Dutch, as participants will see it.</li>
+      <li><strong>X: the first screen takes a while to appear.</strong> After you pick X, the page can stay mostly empty for up to a minute while the task loads in your browser. That's normal: just wait. On Next, participants see a loading spinner during this wait. TikTok uses a lighter task and opens right away.</li>
+      <li><strong>X: the end looks stuck, but it isn't.</strong> After you click to share, the page stays on "Gegevens worden overgedragen… Houd dit venster open" with a spinning button. In the real study Next takes over at that moment. Here, that means you're done. TikTok shows a "Done" page instead.</li>
+    </ul>
+  </section>
+
+  <h2>Pick a platform to try</h2>
+  <div class="grid">
+    <a class="card" href="./tiktok/">
+      <div class="name">TikTok</div>
+      <div class="desc">Watch, share and comment activity, posts, interests, settings and login sessions. Same lightweight task on phones and computers.</div>
+    </a>
+    <a class="card" href="./x/">
+      <div class="name">X (Twitter)</div>
+      <div class="desc">Username, account creation date and your posts.</div>
+    </a>
+  </div>
+  <p class="muted" style="margin-top:0.75rem">Each platform asks for that platform's data export (a .zip file) and shows what would be donated.</p>
+
+  <h2>See how it looks on a phone</h2>
+  <p>Many participants take part on a phone. To see the phone layout on your computer, open a platform above and switch your browser to device mode:</p>
+  <div class="browsers">
+    <ul>
+      <li><strong>Chrome or Edge:</strong> open developer tools with <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd> (Mac) or <kbd>F12</kbd> (Windows), then press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (Mac) or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (Windows). Pick a phone from the list at the top of the page.</li>
+      <li><strong>Firefox:</strong> press <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>M</kbd> (Mac) or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> (Windows).</li>
+      <li><strong>Safari:</strong> first turn on Settings → Advanced → "Show features for web developers", then press <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>R</kbd>.</li>
+      <li><strong>On a real phone:</strong> open this page's link on your phone.</li>
+    </ul>
+  </div>
+  <p class="muted" style="margin-top:0.75rem">Press the same keys again to go back to the normal view. Reload the page after switching if the layout looks off.</p>
+</main>
+</body>
+</html>
