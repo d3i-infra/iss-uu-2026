@@ -8,8 +8,8 @@
       "en",
       "nl"
     ],
-    "description": "Handles the X (Twitter) archive zip. Reads only data/account.js (username and creation date) and data/tweets*.js (the participant's posts).",
-    "time_last_tested": "02-12-2026"
+    "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js, personalization.js (interests) and tweet-headers.js.",
+    "time_last_tested": "03-12-2026"
   },
   "tables": [
     {
@@ -140,6 +140,201 @@
           "Likes": "Number of likes the post received.",
           "Reposts": "Number of times the post was reposted.",
           "Id": "X id of the post."
+        }
+      }
+    },
+    {
+      "id": "x_followers",
+      "title": {
+        "en": "Your followers",
+        "nl": "Je volgers"
+      },
+      "description": {
+        "en": "Accounts that follow your profile on X.",
+        "nl": "Accounts die je profiel op X volgen."
+      },
+      "headers": {
+        "UserLink": {
+          "en": "Link to account",
+          "nl": "Link naar account"
+        }
+      },
+      "extractor": "followers_to_df",
+      "documentation": {
+        "summary": "Each row is one account that follows the participant.",
+        "source_file": "data/follower.js",
+        "columns": {
+          "UserLink": "URL link to the follower's X profile."
+        }
+      }
+    },
+    {
+      "id": "x_following",
+      "title": {
+        "en": "Accounts you follow",
+        "nl": "Accounts die je volgt"
+      },
+      "description": {
+        "en": "Accounts you are following on X.",
+        "nl": "Accounts die je volgt op X."
+      },
+      "headers": {
+        "UserLink": {
+          "en": "Link to account",
+          "nl": "Link naar account"
+        }
+      },
+      "extractor": "following_to_df",
+      "documentation": {
+        "summary": "Each row is one account the participant follows.",
+        "source_file": "data/following.js",
+        "columns": {
+          "UserLink": "URL link to the followed account's X profile."
+        }
+      }
+    },
+    {
+      "id": "x_blocked",
+      "title": {
+        "en": "Accounts you blocked",
+        "nl": "Accounts die je hebt geblokkeerd"
+      },
+      "description": {
+        "en": "Accounts you have blocked on X.",
+        "nl": "Accounts die je op X hebt geblokkeerd."
+      },
+      "headers": {
+        "UserLink": {
+          "en": "Link to account",
+          "nl": "Link naar account"
+        }
+      },
+      "extractor": "blocked_to_df",
+      "documentation": {
+        "summary": "Each row is one account the participant blocked.",
+        "source_file": "data/block.js",
+        "columns": {
+          "UserLink": "URL link to the blocked account's X profile."
+        }
+      }
+    },
+    {
+      "id": "x_muted",
+      "title": {
+        "en": "Accounts you muted",
+        "nl": "Accounts die je hebt gedempt"
+      },
+      "description": {
+        "en": "Accounts you have muted on X.",
+        "nl": "Accounts die je op X hebt gedempt."
+      },
+      "headers": {
+        "UserLink": {
+          "en": "Link to account",
+          "nl": "Link naar account"
+        }
+      },
+      "extractor": "muted_to_df",
+      "documentation": {
+        "summary": "Each row is one account the participant muted.",
+        "source_file": "data/mute.js",
+        "columns": {
+          "UserLink": "URL link to the muted account's X profile."
+        }
+      }
+    },
+    {
+      "id": "x_likes",
+      "title": {
+        "en": "Posts you liked",
+        "nl": "Posts die je leuk vond"
+      },
+      "description": {
+        "en": "Posts you have liked on X.",
+        "nl": "Posts die je op X leuk hebt gevonden."
+      },
+      "headers": {
+        "Text": {
+          "en": "Text",
+          "nl": "Tekst"
+        },
+        "Link": {
+          "en": "Link",
+          "nl": "Link"
+        }
+      },
+      "extractor": "likes_to_df",
+      "documentation": {
+        "summary": "Each row is one post the participant liked.",
+        "source_file": "data/like.js (and like-partN.js)",
+        "columns": {
+          "Text": "Full text of the liked post, with email addresses replaced by [email].",
+          "Link": "URL link to the liked post."
+        }
+      }
+    },
+    {
+      "id": "x_personalization",
+      "title": {
+        "en": "Your interests",
+        "nl": "Je interesses"
+      },
+      "description": {
+        "en": "The interests X uses to personalize what you see, and whether you turned each off.",
+        "nl": "De interesses die X gebruikt om te bepalen wat je ziet, en of je ze hebt uitgezet."
+      },
+      "headers": {
+        "Interest": {
+          "en": "Interest",
+          "nl": "Interesse"
+        },
+        "Disabled": {
+          "en": "Turned off",
+          "nl": "Uitgezet"
+        }
+      },
+      "extractor": "personalization_to_df",
+      "documentation": {
+        "summary": "Each row is one interest category X uses to personalize the participant's experience.",
+        "source_file": "data/personalization.js (p13nData > interests > interests)",
+        "columns": {
+          "Interest": "Name of the interest category.",
+          "Disabled": "Whether the participant disabled this interest for personalization (True/False)."
+        }
+      }
+    },
+    {
+      "id": "x_tweet_headers",
+      "title": {
+        "en": "Post metadata",
+        "nl": "Metagegevens van je posts"
+      },
+      "description": {
+        "en": "When each of your posts was created, with its id and your account id.",
+        "nl": "Wanneer elk van je posts is gemaakt, met de id van de post en van je account."
+      },
+      "headers": {
+        "Created": {
+          "en": "Date",
+          "nl": "Datum en tijd"
+        },
+        "TweetId": {
+          "en": "Post id",
+          "nl": "Post-id"
+        },
+        "UserId": {
+          "en": "Account id",
+          "nl": "Account-id"
+        }
+      },
+      "extractor": "tweet_headers_to_df",
+      "documentation": {
+        "summary": "Each row is the metadata of one post by the participant.",
+        "source_file": "data/tweet-headers.js",
+        "columns": {
+          "Created": "Timestamp of when the post was created.",
+          "TweetId": "Unique identifier of the post.",
+          "UserId": "Unique identifier of the post's author."
         }
       }
     }

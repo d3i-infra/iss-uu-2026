@@ -98,3 +98,72 @@ def test_broken_tweets_file_is_counted_not_raised():
     tables, errors = _tables({"data/account.js": _js("account", ACCOUNT), "data/tweets.js": "window.YTD.tweets.part0 = [ nope"})
     assert "x_tweets" not in tables
     assert sum(errors.values()) == 1
+
+
+# The documentation_twitter.txt tables.
+DOC = {
+    "export/data/account.js": _js("account", ACCOUNT),
+    "export/data/follower.js": _js("follower", [
+        {"follower": {"accountId": "11", "userLink": "https://twitter.com/intent/user?user_id=11"}},
+        {"follower": {"accountId": "12", "userLink": "https://twitter.com/intent/user?user_id=12"}},
+    ]),
+    "export/data/following.js": _js("following", [
+        {"following": {"accountId": "21", "userLink": "https://twitter.com/intent/user?user_id=21"}},
+    ]),
+    "export/data/following-part1.js": _js("following", [
+        {"following": {"accountId": "22", "userLink": "https://twitter.com/intent/user?user_id=22"}},
+    ]),
+    "export/data/block.js": _js("block", [
+        {"blocking": {"accountId": "31", "userLink": "https://twitter.com/intent/user?user_id=31"}},
+    ]),
+    "export/data/mute.js": "window.YTD.mute.part0 = [ ]",
+    "export/data/smartblock.js": _js("smartblock", [{"smartblock": {"userLink": "must not be read"}}]),
+    "export/data/like.js": _js("like", [
+        {"like": {"tweetId": "41", "fullText": "write to me@example.com", "expandedUrl": "https://twitter.com/i/web/status/41"}},
+    ]),
+    "export/data/personalization.js": _js("personalization", [{"p13nData": {
+        "demographics": {"genderInfo": {"gender": "must not be read"}},
+        "interests": {"interests": [{"name": "Music", "isDisabled": False}, {"name": "Cars", "isDisabled": True}]},
+        "inferredAgeInfo": {"age": ["13-54"]},
+    }}]),
+    "export/data/tweet-headers.js": _js("tweet_headers", [
+        {"tweet": {"tweet_id": "51", "user_id": "1", "created_at": "Sun Jul 28 20:35:10 +0000 2019"}},
+        {"tweet": {"tweet_id": "52", "user_id": "1", "created_at": "Wed Jan 29 14:47:14 +0000 2020"}},
+    ]),
+    "__MACOSX/export/data/._like.js": "\x00\x05binary",
+}
+
+
+def test_account_lists_keep_only_the_profile_links_and_read_every_part():
+    tables, errors = _tables(DOC)
+    assert not errors
+    assert list(tables["x_followers"]["UserLink"]) == [
+        "https://twitter.com/intent/user?user_id=11", "https://twitter.com/intent/user?user_id=12"]
+    assert list(tables["x_following"]["UserLink"]) == [
+        "https://twitter.com/intent/user?user_id=21", "https://twitter.com/intent/user?user_id=22"]
+    assert list(tables["x_blocked"].columns) == ["UserLink"]
+    assert list(tables["x_blocked"]["UserLink"]) == ["https://twitter.com/intent/user?user_id=31"]
+    assert "x_muted" not in tables
+
+
+def test_likes_redact_email_addresses():
+    tables, _ = _tables(DOC)
+    assert tables["x_likes"].values.tolist() == [["write to [email]", "https://twitter.com/i/web/status/41"]]
+
+
+def test_personalization_keeps_only_the_interests():
+    tables, _ = _tables(DOC)
+    df = tables["x_personalization"]
+    assert df.values.tolist() == [["Music", "False"], ["Cars", "True"]]
+    assert "must not be read" not in df.to_string()
+
+
+def test_tweet_headers_newest_first_in_the_reference_timezone():
+    tables, _ = _tables(DOC)
+    assert tables["x_tweet_headers"].values.tolist() == [
+        ["2020-01-29 15:47:14", "52", "1"], ["2019-07-28 22:35:10", "51", "1"]]
+
+
+def test_likes_only_export_is_accepted():
+    tables, _ = _tables({"data/like.js": DOC["export/data/like.js"]})
+    assert set(tables) == {"x_likes"}

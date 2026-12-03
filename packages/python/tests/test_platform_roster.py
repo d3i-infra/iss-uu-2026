@@ -33,8 +33,14 @@ KEPT_EXTRACTORS = [
     "username_to_df", "activity_summary_to_df", "posts_to_df", "content_preferences_to_df",
     "favorite_hashtags_to_df", "screen_time_to_df", "block_list_to_df", "login_history_to_df",
 ]
-X_TABLES = ["x_account", "x_tweets"]
-X_EXTRACTORS = ["account_to_df", "tweets_to_df"]
+X_TABLES = [
+    "x_account", "x_tweets", "x_followers", "x_following", "x_blocked", "x_muted",
+    "x_likes", "x_personalization", "x_tweet_headers",
+]
+X_EXTRACTORS = [
+    "account_to_df", "tweets_to_df", "followers_to_df", "following_to_df", "blocked_to_df",
+    "muted_to_df", "likes_to_df", "personalization_to_df", "tweet_headers_to_df",
+]
 
 
 def test_tiktok_config_lists_the_study_tables_in_order():

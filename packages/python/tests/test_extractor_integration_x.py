@@ -9,12 +9,27 @@ Tests skip when no fixture is found — CI runs clean without real data.
 import pytest
 
 from extractor_integration_helpers import ExtractorSpec, find_fixture, make_reader
-from port.platforms.x import DDP_CATEGORIES, account_to_df, tweets_to_df
+from port.platforms.x import (
+    DDP_CATEGORIES,
+    account_to_df,
+    followers_to_df,
+    following_to_df,
+    likes_to_df,
+    personalization_to_df,
+    tweet_headers_to_df,
+    tweets_to_df,
+)
 
 SPECS = [
     ExtractorSpec(name="account_to_df", extractor=account_to_df),
     ExtractorSpec(name="tweets_to_df", extractor=tweets_to_df),
+    ExtractorSpec(name="followers_to_df", extractor=followers_to_df),
+    ExtractorSpec(name="following_to_df", extractor=following_to_df),
+    ExtractorSpec(name="likes_to_df", extractor=likes_to_df),
+    ExtractorSpec(name="personalization_to_df", extractor=personalization_to_df),
+    ExtractorSpec(name="tweet_headers_to_df", extractor=tweet_headers_to_df),
 ]
+# blocked_to_df and muted_to_df are left out: an account may block or mute no one.
 
 
 @pytest.fixture(scope="module")

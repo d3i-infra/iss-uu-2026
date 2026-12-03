@@ -5,8 +5,11 @@ This module contains the X flow of the ISS Jisu 2026 data donation study.
 
 Extracted (see ``additional_data_info.docx``): the account's username and creation
 date from ``data/account.js``, and the participant's posts from ``data/tweets.js``
-(the posts whose media sit in ``data/tweets_media``). Every other file of the export —
-direct messages, email address, phone number, IP addresses — is never read.
+(the posts whose media sit in ``data/tweets_media``). Also extracted (see
+``documentation_twitter.txt``): followers, accounts followed, blocked and muted accounts,
+liked posts, personalization interests and tweet headers. "Links you clicked" is not:
+current exports no longer carry that file. Every other file of the export — direct
+messages, email address, phone number, IP addresses — is never read.
 
 Assumptions:
 The export is the zip X delivers ("Download an archive of your data"). Its data files
@@ -36,8 +39,8 @@ Platform info::
         "name": "X",
         "filetypes": ["zip"],
         "languages": ["en", "nl"],
-        "description": "Handles the X (Twitter) archive zip. Reads only data/account.js (username and creation date) and data/tweets*.js (the participant's posts).",
-        "time_last_tested": "02-12-2026"
+        "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js, personalization.js (interests) and tweet-headers.js.",
+        "time_last_tested": "03-12-2026"
     }
 """
 
@@ -75,7 +78,10 @@ DDP_CATEGORIES = [
         id="json",
         ddp_filetype=DDPFiletype.JSON,
         language=Language.EN,
-        known_files=["account.js", "tweets.js"],
+        known_files=[
+            "account.js", "tweets.js", "follower.js", "following.js", "block.js", "mute.js",
+            "like.js", "personalization.js", "tweet-headers.js",
+        ],
     ),
 ]
 
@@ -84,6 +90,11 @@ DDP_CATEGORIES = [
 TWEETS_PATTERN = r"(^|/)tweets(-part\d+)?\.js$"
 
 X_DATE_FORMAT = "%a %b %d %H:%M:%S %z %Y"
+
+
+def _parts_pattern(name: str) -> str:
+    """``<name>.js`` and its further parts (``<name>-part1.js``, ...) under data/."""
+    return rf"(^|/){re.escape(name)}(-part\d+)?\.js$"
 
 
 # ---------------------------------------------------------------------------
@@ -102,6 +113,41 @@ def _parse_ytd(data: io.BytesIO) -> list:
     _, sep, payload = text.partition("=")
     parsed = json.loads(payload if sep else text)
     return parsed if isinstance(parsed, list) else []
+
+
+def _entries(reader: ZipArchiveReader, name: str, errors: Counter) -> list[dict]:
+    """The records of every part of an X data file: each entry wraps its record in a
+    single key (``{"follower": {...}}``, ``{"blocking": {...}}``), which is unwrapped.
+    A broken part is counted and skipped; the other parts are still read. Parts are
+    read in export order: ``raw_all`` sorts by path, which puts ``-part1`` before
+    the unnumbered first part."""
+    def part_number(part) -> int:
+        found = re.search(r"-part(\d+)\.js$", part.member_path or "")
+        return int(found.group(1)) if found else 0
+
+    out = []
+    for part in sorted(reader.raw_all(_parts_pattern(name)), key=part_number):
+        try:
+            for entry in _parse_ytd(part.data):
+                if isinstance(entry, dict):
+                    out += [v for v in entry.values() if isinstance(v, dict)][:1]
+        except Exception as e:
+            logger.error("Exception caught: %s", e)
+            errors[type(e).__name__] += 1
+    return out
+
+
+def _user_links(reader: ZipArchiveReader, name: str, errors: Counter) -> pd.DataFrame:
+    """One ``UserLink`` row per account listed in *name* (followers, blocks, ...)."""
+    out = pd.DataFrame()
+    try:
+        rows = [(str(r.get("userLink") or ""),) for r in _entries(reader, name, errors)]
+        if rows:
+            out = pd.DataFrame(rows, columns=["UserLink"])  # pyright: ignore
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
 
 
 def _x_date(value: Any, errors: Counter) -> str:
@@ -342,6 +388,379 @@ def tweets_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
     return out
 
 
+def followers_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the accounts that follow the participant on X.
+
+    Reads ``data/follower.js``; only the link to each account's profile is kept.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``UserLink``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one account that follows the participant.",
+          "source_file": "data/follower.js",
+          "columns": {
+            "UserLink": "URL link to the follower's X profile."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_followers",
+          "title": {"en": "Your followers", "nl": "Je volgers"},
+          "description": {
+            "en": "Accounts that follow your profile on X.",
+            "nl": "Accounts die je profiel op X volgen."
+          },
+          "headers": {
+            "UserLink": {"en": "Link to account", "nl": "Link naar account"}
+          }
+        }
+    """
+    return _user_links(reader, "follower", errors)
+
+
+def following_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the accounts the participant follows on X.
+
+    Reads ``data/following.js``; only the link to each account's profile is kept.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``UserLink``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one account the participant follows.",
+          "source_file": "data/following.js",
+          "columns": {
+            "UserLink": "URL link to the followed account's X profile."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_following",
+          "title": {"en": "Accounts you follow", "nl": "Accounts die je volgt"},
+          "description": {
+            "en": "Accounts you are following on X.",
+            "nl": "Accounts die je volgt op X."
+          },
+          "headers": {
+            "UserLink": {"en": "Link to account", "nl": "Link naar account"}
+          }
+        }
+    """
+    return _user_links(reader, "following", errors)
+
+
+def blocked_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the accounts the participant blocked on X.
+
+    Reads ``data/block.js``; only the link to each account's profile is kept.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``UserLink``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one account the participant blocked.",
+          "source_file": "data/block.js",
+          "columns": {
+            "UserLink": "URL link to the blocked account's X profile."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_blocked",
+          "title": {"en": "Accounts you blocked", "nl": "Accounts die je hebt geblokkeerd"},
+          "description": {
+            "en": "Accounts you have blocked on X.",
+            "nl": "Accounts die je op X hebt geblokkeerd."
+          },
+          "headers": {
+            "UserLink": {"en": "Link to account", "nl": "Link naar account"}
+          }
+        }
+    """
+    return _user_links(reader, "block", errors)
+
+
+def muted_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the accounts the participant muted on X.
+
+    Reads ``data/mute.js``; only the link to each account's profile is kept.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``UserLink``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one account the participant muted.",
+          "source_file": "data/mute.js",
+          "columns": {
+            "UserLink": "URL link to the muted account's X profile."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_muted",
+          "title": {"en": "Accounts you muted", "nl": "Accounts die je hebt gedempt"},
+          "description": {
+            "en": "Accounts you have muted on X.",
+            "nl": "Accounts die je op X hebt gedempt."
+          },
+          "headers": {
+            "UserLink": {"en": "Link to account", "nl": "Link naar account"}
+          }
+        }
+    """
+    return _user_links(reader, "mute", errors)
+
+
+def likes_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the posts the participant liked on X.
+
+    Reads ``data/like.js`` and any further parts (``like-part1.js``, ...). Email
+    addresses in the post text are replaced with ``[email]``.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Text``, ``Link``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one post the participant liked.",
+          "source_file": "data/like.js (and like-partN.js)",
+          "columns": {
+            "Text": "Full text of the liked post, with email addresses replaced by [email].",
+            "Link": "URL link to the liked post."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_likes",
+          "title": {"en": "Posts you liked", "nl": "Posts die je leuk vond"},
+          "description": {
+            "en": "Posts you have liked on X.",
+            "nl": "Posts die je op X leuk hebt gevonden."
+          },
+          "headers": {
+            "Text": {"en": "Text", "nl": "Tekst"},
+            "Link": {"en": "Link", "nl": "Link"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    try:
+        rows = [
+            (str(r.get("fullText") or ""), str(r.get("expandedUrl") or ""))
+            for r in _entries(reader, "like", errors)
+        ]
+        if not rows:
+            return out
+        out = pd.DataFrame(rows, columns=["Text", "Link"])  # pyright: ignore
+        out["Text"] = out["Text"].str.replace(eh.EMAIL_PATTERN, "[email]", regex=True)
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
+
+def personalization_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the interests X assigned to the participant.
+
+    Reads ``p13nData > interests > interests`` from ``data/personalization.js``; the
+    inferred gender, age, languages, location history and advertiser lists in the
+    same file are not read.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Interest``, ``Disabled``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is one interest category X uses to personalize the participant's experience.",
+          "source_file": "data/personalization.js (p13nData > interests > interests)",
+          "columns": {
+            "Interest": "Name of the interest category.",
+            "Disabled": "Whether the participant disabled this interest for personalization (True/False)."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_personalization",
+          "title": {"en": "Your interests", "nl": "Je interesses"},
+          "description": {
+            "en": "The interests X uses to personalize what you see, and whether you turned each off.",
+            "nl": "De interesses die X gebruikt om te bepalen wat je ziet, en of je ze hebt uitgezet."
+          },
+          "headers": {
+            "Interest": {"en": "Interest", "nl": "Interesse"},
+            "Disabled": {"en": "Turned off", "nl": "Uitgezet"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    try:
+        rows = []
+        for record in _entries(reader, "personalization", errors):
+            interests = record.get("interests")
+            items = interests.get("interests") if isinstance(interests, dict) else None
+            for item in items if isinstance(items, list) else []:
+                if isinstance(item, dict):
+                    rows.append((str(item.get("name") or ""), str(bool(item.get("isDisabled")))))
+        if rows:
+            out = pd.DataFrame(rows, columns=["Interest", "Disabled"])  # pyright: ignore
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
+
+def tweet_headers_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
+    """Extract the metadata of the participant's posts on X.
+
+    Reads ``data/tweet-headers.js`` and any further parts.
+
+    Parameters
+    ----------
+    reader:
+        Archive reader used to load files from the DDP zip.
+    errors:
+        Mutable counter that accumulates error type counts encountered during
+        extraction.  Updated in-place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Columns: ``Created``, ``TweetId``, ``UserId``.
+        Empty DataFrame when the data is absent or parsing fails.
+
+    Table documentation::
+
+        {
+          "summary": "Each row is the metadata of one post by the participant.",
+          "source_file": "data/tweet-headers.js",
+          "columns": {
+            "Created": "Timestamp of when the post was created.",
+            "TweetId": "Unique identifier of the post.",
+            "UserId": "Unique identifier of the post's author."
+          }
+        }
+
+    Table config::
+
+        {
+          "id": "x_tweet_headers",
+          "title": {"en": "Post metadata", "nl": "Metagegevens van je posts"},
+          "description": {
+            "en": "When each of your posts was created, with its id and your account id.",
+            "nl": "Wanneer elk van je posts is gemaakt, met de id van de post en van je account."
+          },
+          "headers": {
+            "Created": {"en": "Date", "nl": "Datum en tijd"},
+            "TweetId": {"en": "Post id", "nl": "Post-id"},
+            "UserId": {"en": "Account id", "nl": "Account-id"}
+          }
+        }
+    """
+    out = pd.DataFrame()
+    try:
+        rows = [
+            (_x_date(r.get("created_at"), errors), str(r.get("tweet_id") or ""), str(r.get("user_id") or ""))
+            for r in _entries(reader, "tweet-headers", errors)
+        ]
+        if not rows:
+            return out
+        out = pd.DataFrame(rows, columns=["Created", "TweetId", "UserId"])  # pyright: ignore
+        out = out.sort_values("Created", ascending=False)
+    except Exception as e:
+        logger.error("Exception caught: %s", e)
+        errors[type(e).__name__] += 1
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Extractor registry & platform info
 # ---------------------------------------------------------------------------
@@ -350,6 +769,13 @@ def tweets_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
 EXTRACTOR_REGISTRY: dict[str, Callable[..., pd.DataFrame]] = {
     "account_to_df": account_to_df,
     "tweets_to_df": tweets_to_df,
+    "followers_to_df": followers_to_df,
+    "following_to_df": following_to_df,
+    "blocked_to_df": blocked_to_df,
+    "muted_to_df": muted_to_df,
+    "likes_to_df": likes_to_df,
+    "personalization_to_df": personalization_to_df,
+    "tweet_headers_to_df": tweet_headers_to_df,
 }
 
 
