@@ -190,7 +190,7 @@ test("runExtraction drops empty tables and keeps config order", () => {
 });
 
 test("a dropped section is ignored, not extracted", () => {
-  const exp = jsonExport({ "Your Activity": { Searches: { SearchList: [{ Date: "2024-01-01 00:00:00", SearchTerm: "q" }] } } });
+  const exp = jsonExport({ "Your Activity": { "Ads Visit History": { AdsVisitHistoryList: [{ CreateTime: "2024-01-01 00:00:00", AdTitle: "q" }] } } });
   expect(runExtraction(exp).tables).toEqual([]);
 });
 
@@ -223,4 +223,95 @@ test("the posts config carries one over-time chart", () => {
 test("label returns the bare-string label as-is and falls back when undefined", () => {
   expect(label("Count", "fallback", "nl")).toBe("Count");
   expect(label(undefined, "fallback", "nl")).toBe("fallback");
+});
+
+// The documentation_tiktok.txt tables (ADR-0042), on records shaped like the real exports.
+const DOC_JSON = {
+  "Profile And Settings": {
+    "Profile Info": { ProfileMap: { userName: "synth_user" } },
+    Following: { App: 1, IsFastLane: false, Following: [{ Date: "2024-01-01 00:00:00", UserName: "creator_a" }] },
+  },
+  "Likes and Favorites": {
+    "Favorite Videos": { App: 1, FavoriteVideoList: [{ Date: "2024-01-02 00:00:00", Link: "https://f/1" }] },
+    "Like List": { App: 1, ItemFavoriteList: [{ date: "2024-01-03 00:00:00", link: "https://l/1" }] },
+  },
+  "Your Activity": {
+    "Watch History": { VideoList: [{ Date: "2024-07-01 12:00:00", Link: "https://w/1", Title: "never read" }] },
+    Hashtag: { HashtagList: [{ HashtagName: "fyp", HashtagLink: "https://h/fyp" }] },
+    Searches: { SearchList: [{ Date: "2024-01-04 00:00:00", SearchTerm: "SYNTH_USER mail me@example.com" }] },
+    "Share History": { ShareHistoryList: [{ Date: "2024-01-05 00:00:00", SharedContent: "share_video", Link: "https://s/1", Method: "chat" }] },
+  },
+  Comment: { Comments: { App: 1, CommentsList: [
+    { date: "2024-01-06 00:00:00", comment: "hi synth_user, a.b@c.de", photo: "N/A", video: "N/A", sticker: "N/A", originalPostUrl: "", "original post link": "https://c/1" },
+  ] } },
+};
+
+function table(exp: Export, id: string) {
+  return runExtraction(exp).tables.filter((t) => t.id === id)[0];
+}
+
+test("documentation tables from JSON", () => {
+  const exp = jsonExport(DOC_JSON);
+  expect(table(exp, "tiktok_watch_history").rows).toEqual([["2024-07-01 14:00:00", "https://w/1"]]);
+  expect(table(exp, "tiktok_favorite_videos").rows).toEqual([["2024-01-02 01:00:00", "https://f/1"]]);
+  expect(table(exp, "tiktok_following").rows).toEqual([["2024-01-01 01:00:00", "creator_a"]]);
+  expect(table(exp, "tiktok_hashtags").rows).toEqual([["fyp", "https://h/fyp"]]);
+  expect(table(exp, "tiktok_like_list").rows).toEqual([["2024-01-03 01:00:00", "https://l/1"]]);
+  expect(table(exp, "tiktok_share_history").rows).toEqual([["2024-01-05 01:00:00", "share_video", "https://s/1", "chat"]]);
+});
+
+test("comments and searches redact email addresses and the participant's own username", () => {
+  const exp = jsonExport(DOC_JSON);
+  expect(table(exp, "tiktok_searches").rows).toEqual([["2024-01-04 01:00:00", "[user] mail [email]"]]);
+  expect(table(exp, "tiktok_comments").rows).toEqual([["2024-01-06 01:00:00", "hi [user], [email]", "", "https://c/1"]]);
+});
+
+test("documentation tables from an English TXT export", () => {
+  const exp = txtExport("en", {
+    "Watch History.txt": "Date: 2024-01-01 00:00:00 UTC\nLink: https://w/1\n\nDate: 2024-01-02 00:00:00 UTC\nLink: https://w/2\n",
+    "Favourite Videos.txt": "Date: 2024-01-02 00:00:00 UTC\nLink: https://f/1\n",
+    "Following.txt": "Date: 2024-01-01 00:00:00 UTC\nUsername: creator_a\n",
+    "Hashtag.txt": "Hashtag Name: fyp\nHashtag Link: https://h/fyp\n",
+    "Like List.txt": "Date: 2024-01-03 00:00:00 UTC\nLink: https://l/1\n",
+    "Searches.txt": "Date: 2024-01-04 00:00:00 UTC\nSearch Term: cats\n",
+    "Share History.txt": "Date: 2024-01-05 00:00:00 UTC\nShared Content: share_profile\nLink: \nMethod: chat\n",
+    "Comments.txt": "Date: 2024-01-06 00:00:00 UTC\nComment: nice\nSticker: N/A\nOriginal Post Link: https://c/1\n\nDate: 2024-01-07 00:00:00 UTC\nSticker: https://st/1\nOriginal Post Link: https://c/2\n",
+  });
+  expect(table(exp, "tiktok_watch_history").rows.length).toBe(2);
+  expect(table(exp, "tiktok_favorite_videos").rows).toEqual([["2024-01-02 01:00:00", "https://f/1"]]);
+  expect(table(exp, "tiktok_following").rows).toEqual([["2024-01-01 01:00:00", "creator_a"]]);
+  expect(table(exp, "tiktok_hashtags").rows).toEqual([["fyp", "https://h/fyp"]]);
+  expect(table(exp, "tiktok_like_list").rows).toEqual([["2024-01-03 01:00:00", "https://l/1"]]);
+  expect(table(exp, "tiktok_searches").rows).toEqual([["2024-01-04 01:00:00", "cats"]]);
+  expect(table(exp, "tiktok_share_history").rows).toEqual([["2024-01-05 01:00:00", "share_profile", "", "chat"]]);
+  expect(table(exp, "tiktok_comments").rows).toEqual([
+    ["2024-01-06 01:00:00", "nice", "", "https://c/1"],
+    ["2024-01-07 01:00:00", "", "", "https://c/2"],
+  ]);
+});
+
+test("documentation tables from a Dutch TXT export", () => {
+  const exp = txtExport("nl", {
+    "Kijkgeschiedenis.txt": "Datum: 2024-01-01 00:00:00 UTC\nLink: https://w/1\n",
+    "Favoriete video's.txt": "Datum: 2024-01-02 00:00:00 UTC\nLink: https://f/1\n",
+    "Volgend.txt": "Datum: 2024-01-01 00:00:00 UTC\nGebruikersnaam: creator_a\n",
+    "Hashtag.txt": "Naam hashtag: fyp\nLink hashtag: https://h/fyp\n",
+    "Likelijst.txt": "Datum: 2024-01-03 00:00:00 UTC\nLink: https://l/1\n",
+    "Zoekopdrachten.txt": "Datum: 2024-01-04 00:00:00 UTC\nZoekterm: katten\n",
+    "Geschiedenis delen.txt": "Datum: 2024-01-05 00:00:00 UTC\nGedeelde content: share_video\nLink: https://s/1\nMethode: more\n",
+    "Reacties.txt": "Datum: 2024-01-06 00:00:00 UTC\nReactie: mooi\nSticker: N/A\nLink naar origineel bericht: https://c/1\n",
+  });
+  expect(table(exp, "tiktok_watch_history").rows).toEqual([["2024-01-01 01:00:00", "https://w/1"]]);
+  expect(table(exp, "tiktok_favorite_videos").rows).toEqual([["2024-01-02 01:00:00", "https://f/1"]]);
+  expect(table(exp, "tiktok_following").rows).toEqual([["2024-01-01 01:00:00", "creator_a"]]);
+  expect(table(exp, "tiktok_hashtags").rows).toEqual([["fyp", "https://h/fyp"]]);
+  expect(table(exp, "tiktok_like_list").rows).toEqual([["2024-01-03 01:00:00", "https://l/1"]]);
+  expect(table(exp, "tiktok_searches").rows).toEqual([["2024-01-04 01:00:00", "katten"]]);
+  expect(table(exp, "tiktok_share_history").rows).toEqual([["2024-01-05 01:00:00", "share_video", "https://s/1", "more"]]);
+  expect(table(exp, "tiktok_comments").rows).toEqual([["2024-01-06 01:00:00", "mooi", "", "https://c/1"]]);
+});
+
+test("empty documentation sections give no table", () => {
+  const exp = txtExport("nl", { "Hashtag.txt": "Dit gedeelte bevat geen gegevens\n", "Reacties.txt": "" });
+  expect(runExtraction(exp).tables).toEqual([]);
 });

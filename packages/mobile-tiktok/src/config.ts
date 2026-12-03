@@ -1,4 +1,5 @@
 import raw from "../../python/port/configs/tiktok_config.json";
+import extra from "./tables.json";
 
 export type Localised = { en: string; nl: string };
 export type Label = Localised | string;
@@ -19,7 +20,10 @@ export interface TableConfig {
 
 interface RawConfig { tables: TableConfig[] }
 
-export const TABLES: TableConfig[] = (raw as unknown as RawConfig).tables;
+// The tables platforms/tiktok.py produces, then the ones only this app extracts
+// (tables.json; ADR-0042 keeps them out of tiktok_config.json).
+export const PY_TABLES: TableConfig[] = (raw as unknown as RawConfig).tables;
+export const TABLES: TableConfig[] = PY_TABLES.concat((extra as unknown as RawConfig).tables);
 
 export function text(t: Localised, locale: "en" | "nl"): string {
   const v = t[locale];

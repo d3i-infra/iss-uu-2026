@@ -46,7 +46,16 @@ test("detects a Dutch TXT export by its filenames and reads only wanted members"
   expect(e.kind).toBe("txt");
   if (e.kind !== "txt") return;
   expect(e.language).toBe("nl");
-  expect(Object.keys(e.files).sort()).toEqual(["Profielinformatie.txt", "Samenvatting van activiteit.txt"]);
+  expect(Object.keys(e.files).sort()).toEqual(["Kijkgeschiedenis.txt", "Profielinformatie.txt", "Samenvatting van activiteit.txt"]);
+});
+
+test("a name both languages share does not decide the language", () => {
+  const e = openExport(zip({
+    "TikTok/Your Activity/Hashtag.txt": "Hashtag Name: a\nHashtag Link: l\n",
+    "TikTok/Your Activity/Searches.txt": "Date: 2024-01-01 00:00:00 UTC\nSearch Term: q\n",
+  }));
+  expect(e.kind === "txt" && e.language).toBe("en");
+  if (e.kind === "txt") expect(Object.keys(e.files).sort()).toEqual(["Hashtag.txt", "Searches.txt"]);
 });
 
 test("detects an English TXT export", () => {
@@ -121,16 +130,20 @@ test("TXT_FILES lists every file the extractors read, in both languages", () => 
     "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
     "Posts.txt", "Recently Deleted Posts.txt", "Reposts.txt",
     "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
+    "Watch History.txt", "Favourite Videos.txt", "Favorite Videos.txt", "Following.txt", "Hashtag.txt",
+    "Like List.txt", "Searches.txt", "Share History.txt", "Comments.txt",
   ]);
   expect(TXT_FILES.nl).toEqual([
     "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
     "Berichten.txt", "Onlangs verwijderde berichten.txt", "Herplaatsingen.txt",
     "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
+    "Kijkgeschiedenis.txt", "Favoriete video's.txt", "Volgend.txt", "Hashtag.txt",
+    "Likelijst.txt", "Zoekopdrachten.txt", "Geschiedenis delen.txt", "Reacties.txt",
   ]);
 });
 
 test("a TXT export holding only dropped sections is not recognized", () => {
-  const bytes = zip({ "TikTok/Your Activity/Searches.txt": "You have no data in this section\n", "TikTok/Comments/Comments.txt": "Date: 1\nComment: q\n" });
+  const bytes = zip({ "TikTok/Direct Messages/Direct Messages.txt": "secret\n", "TikTok/Your Activity/Ad Interests.txt": "You have no data in this section\n" });
   expect(() => openExport(bytes)).toThrow(/not_tiktok/);
 });
 

@@ -28,17 +28,23 @@ export const TXT_FILES: { nl: string[]; en: string[] } = {
     "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
     "Berichten.txt", "Onlangs verwijderde berichten.txt", "Herplaatsingen.txt",
     "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
+    "Kijkgeschiedenis.txt", "Favoriete video's.txt", "Volgend.txt", "Hashtag.txt",
+    "Likelijst.txt", "Zoekopdrachten.txt", "Geschiedenis delen.txt", "Reacties.txt",
   ],
   en: [
     "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
     "Posts.txt", "Recently Deleted Posts.txt", "Reposts.txt",
     "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
+    "Watch History.txt", "Favourite Videos.txt", "Favorite Videos.txt", "Following.txt", "Hashtag.txt",
+    "Like List.txt", "Searches.txt", "Share History.txt", "Comments.txt",
   ],
 };
 
 // Language is detected only from files the app reads: a TXT export that holds
 // none of them is not a usable export and is rejected as not_tiktok, the same
-// outcome the desktop validator gives it (ADR-0041 parity).
+// outcome the desktop validator gives it (ADR-0041 parity). Some names occur in
+// both languages (Hashtag.txt), so the language whose list the archive matches
+// best wins, ties going to Dutch, as the desktop validator scores categories.
 export const NL_MARKERS: string[] = TXT_FILES.nl;
 export const EN_MARKERS: string[] = TXT_FILES.en;
 
@@ -101,11 +107,11 @@ export function openExport(bytes: Uint8Array, maxMemberBytes: number = MAX_MEMBE
 
   // TXT export? Language from marker files.
   const bases = names.map(basename);
-  const has = (list: string[]) => list.some((m) => bases.indexOf(m) >= 0);
-  let language: Language | null = null;
-  if (has(NL_MARKERS)) language = "nl";
-  else if (has(EN_MARKERS)) language = "en";
-  if (!language) throw new ArchiveError("not_tiktok");
+  const score = (list: string[]) => bases.filter((b) => list.indexOf(b) >= 0).length / list.length;
+  const nl = score(NL_MARKERS);
+  const en = score(EN_MARKERS);
+  if (nl === 0 && en === 0) throw new ArchiveError("not_tiktok");
+  const language: Language = nl >= en ? "nl" : "en";
 
   const wantedMembers: string[] = [];
   const byBase: { [base: string]: string } = {};

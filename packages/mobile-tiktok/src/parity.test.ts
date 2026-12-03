@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { openExport } from "./archive";
 import { runExtraction, extractUsername } from "./extract";
+import { PY_TABLES } from "./config";
 
 const DIR = join(__dirname, "..", "fixtures", "generated");
 
@@ -36,7 +37,11 @@ describe.each(names)("parity: %s", (name) => {
   const bytes = new Uint8Array(readFileSync(join(DIR, name + ".zip")));
   const expected = JSON.parse(readFileSync(expectedPath, "utf8")) as Expected;
   const exp = openExport(bytes);
-  const actual = runExtraction(exp);
+  // platforms/tiktok.py is frozen (ADR-0042): compare only the tables it produces;
+  // the app-only tables are tested in extract.test.ts.
+  const pyIds = PY_TABLES.map((t) => t.id);
+  const all = runExtraction(exp);
+  const actual = { tables: all.tables.filter((t) => pyIds.indexOf(t.id) >= 0), errors: all.errors };
 
   test("username", () => {
     expect(extractUsername(exp)).toBe(expected.username);

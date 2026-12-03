@@ -1,6 +1,7 @@
 import type { Export, Language } from "./archive";
 import { TABLES } from "./config";
 import { get, getFirst, itemGet, isRecord, cellText } from "./lookup";
+import type { Key } from "./lookup";
 import { parseTikTokTxt, parseTxtRecords } from "./txt";
 import { utcTimestampToDatetimeString } from "./timestamps";
 import { redactText } from "./redact";
@@ -9,7 +10,8 @@ export interface Table { id: string; columns: string[]; rows: string[][] }
 export interface Extraction { tables: Table[]; errors: { [key: string]: number } }
 export interface Counter { errors: { [key: string]: number }; add(key: string): void }
 
-const REDACTED_COLUMNS = ["Title"];
+// Free text the participant wrote: email addresses and their own username are redacted.
+const REDACTED_COLUMNS = ["Title", "Comment", "SearchTerm"];
 
 type Items = unknown[];
 type Source =
@@ -196,6 +198,42 @@ function settingRows(category: string, value: unknown): string[][] {
 
 function orNull(v: unknown): unknown { return truthy(v) ? v : null; }
 
+type Rec = { [k: string]: unknown };
+
+// The records of one section: the list under the first of jsonPaths present in a
+// JSON export (else under jsonKey, wherever it sits), or the records of the TXT
+// file for the export's language. A list TikTok wraps in a map
+// ({"App": 1, "Following": [...]}) is unwrapped; non-records are skipped.
+function records(src: Source, jsonPaths: Key[][], jsonKey: string | null, nl: string[], en: string[]): Rec[] {
+  let items: Items | null;
+  if (src.kind === "json") {
+    let node = getFirst(src.data, ...jsonPaths);
+    if (absent(node) && jsonKey) node = findKey(src.data, jsonKey);
+    items = firstList(node);
+  } else items = txtRecords(src, nl, en);
+  return (items || []).filter(isRecord);
+}
+
+// The first of keys holding a non-empty value: the JSON comment record carries
+// both "originalPostUrl" and "original post link".
+function firstFilled(item: Rec, ...keys: string[]): string {
+  for (const key of keys) {
+    const v = pyCell(itemGet(item, key));
+    if (v !== "") return v;
+  }
+  return "";
+}
+
+// A table of one row per record of a section; build maps a record to its cells.
+function sectionTable(
+  src: Source, errors: Counter, columns: string[], jsonPaths: Key[][], jsonKey: string | null,
+  nl: string[], en: string[], build: (item: Rec) => unknown[],
+): { columns: string[]; rows: string[][] } {
+  return { columns, rows: rowsOf(errors, () => records(src, jsonPaths, jsonKey, nl, en).map(build)) };
+}
+
+const FAVORITES = ["Likes and Favorites", "Activity", "Your Activity"];
+
 const extractors: { [name: string]: Extractor } = {
   username_to_df(src, errors) {
     const columns = ["Username"];
@@ -333,6 +371,78 @@ const extractors: { [name: string]: Extractor } = {
       pyCell(itemGet(item, "NetworkType", "Network Type", "Netwerktype")),
       pyCell(itemGet(item, "Carrier", "Provider")),
     ])) };
+  },
+
+  // The tables below come from documentation_tiktok.txt and exist only in this
+  // app (ADR-0042). Field names verified on English and Dutch JSON and TXT exports.
+  watch_history_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "Link"],
+      [[ACTIVITY, ["Watch History", "Video Browsing History"], "VideoList"]], null,
+      ["Kijkgeschiedenis.txt"], ["Watch History.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "Link"))]);
+  },
+
+  favorite_videos_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "Link"],
+      [[FAVORITES, "Favorite Videos", "FavoriteVideoList"]], "FavoriteVideoList",
+      ["Favoriete video's.txt"], ["Favourite Videos.txt", "Favorite Videos.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "Link"))]);
+  },
+
+  following_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "UserName"],
+      [[["Profile And Settings", "Profile"], "Following"]], null,
+      ["Volgend.txt"], ["Following.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "UserName", "Username", "Gebruikersnaam"))]);
+  },
+
+  hashtags_to_df(src, errors) {
+    return sectionTable(src, errors, ["HashtagName", "HashtagLink"],
+      [[ACTIVITY, "Hashtag", "HashtagList"]], "HashtagList",
+      ["Hashtag.txt"], ["Hashtag.txt"],
+      (item) => [
+        pyCell(itemGet(item, "HashtagName", "Hashtag Name", "Naam hashtag")),
+        pyCell(itemGet(item, "HashtagLink", "Hashtag Link", "Link hashtag")),
+      ]);
+  },
+
+  like_list_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "Link"],
+      [[FAVORITES, "Like List", "ItemFavoriteList"]], "ItemFavoriteList",
+      ["Likelijst.txt"], ["Like List.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "Link"))]);
+  },
+
+  searches_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "SearchTerm"],
+      [[ACTIVITY, "Searches", "SearchList"]], "SearchList",
+      ["Zoekopdrachten.txt"], ["Searches.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "SearchTerm", "Search Term", "Zoekterm"))]);
+  },
+
+  share_history_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "SharedContent", "Link", "Method"],
+      [[ACTIVITY, "Share History", "ShareHistoryList"]], "ShareHistoryList",
+      ["Geschiedenis delen.txt"], ["Share History.txt"],
+      (item) => [
+        itemDate(item, errors),
+        pyCell(itemGet(item, "SharedContent", "Shared Content", "Gedeelde content", "Gedeelde inhoud")),
+        pyCell(itemGet(item, "Link")),
+        pyCell(itemGet(item, "Method", "Methode")),
+      ]);
+  },
+
+  // A TXT comment carries a separate Sticker field, which is not read.
+  comments_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "Comment", "Photo", "Url"],
+      [["Comment", "Comments", "CommentsList"]], "CommentsList",
+      ["Reacties.txt"], ["Comments.txt"],
+      (item) => [
+        itemDate(item, errors),
+        pyCell(itemGet(item, "Comment", "Reactie")),
+        pyCell(itemGet(item, "Photo", "Foto")),
+        firstFilled(item, "Url", "originalPostUrl", "original post link", "Original Post Link", "Link naar origineel bericht"),
+      ]);
   },
 };
 
