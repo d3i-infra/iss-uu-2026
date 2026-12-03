@@ -37,8 +37,9 @@ synthetic fixtures only; real exports stay in the git-ignored `fixtures/ddp/` an
 This is iss-jisu-2026, a copy of check-je-feed (itself a fork of algosoc-2026) with two
 study platforms, `tiktok` and `x`. X runs on the desktop (Pyodide) flow; TikTok runs only
 on the standalone `packages/mobile-tiktok` app (no Pyodide), on every device: no desktop
-TikTok bundle is released (ADR-0041). `platforms/tiktok.py` stays as the parity reference
-the mobile extractor is tested against. Researchers try both on the GitHub Pages try-out
+TikTok bundle is released (ADR-0041). **`platforms/tiktok.py` is no longer used — never
+edit it; every TikTok extraction change goes in `packages/mobile-tiktok` only (ADR-0042).**
+Researchers try both on the GitHub Pages try-out
 site (`pnpm preview:pages`, `scripts/preview/`). What each
 platform extracts follows `additional_data_info.docx` (see the platform module docstrings).
 
