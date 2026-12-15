@@ -266,6 +266,13 @@ export class Screens {
     this.finish();
   }
 
+  // An empty table says why: not in the export, or nothing from the last 60
+  // days. A table the participant emptied themselves just has no data.
+  private emptyText(ts: TableState): string {
+    const why = ts.table.rows.length === 0 ? ts.table.empty : undefined;
+    return this.tx(why ? "empty_" + why : "no_data");
+  }
+
   private tableTitle(ts: TableState): string {
     const c = TABLES.filter((x) => x.id === ts.table.id)[0];
     return c ? text(c.title, this.locale) : ts.table.id;
@@ -372,7 +379,7 @@ export class Screens {
     const deleted = ts.deletedCount;
     let read: string;
     if (kept === 0) {
-      read = this.tx("no_data");
+      read = this.emptyText(ts);
     } else {
       const rows = ts.matches !== null && matched < kept
         ? formatCount(matched, this.locale) + " / " + formatCount(kept, this.locale) + " " + this.tx("rows")
@@ -719,7 +726,7 @@ export class Screens {
       const empty = el("tr", "");
       const cell = el("td", "text-grey2");
       cell.setAttribute("colspan", String(ts.table.columns.length + 1));
-      cell.appendChild(el("div", CELL, this.tx("no_data")));
+      cell.appendChild(el("div", CELL, this.emptyText(ts)));
       empty.appendChild(cell);
       host.appendChild(empty);
       return;
@@ -754,17 +761,6 @@ export class Screens {
     const page = this.page(this.tx("tables_title"), this.tx("tables_body"));
     const cfg = TABLES.filter((c) => c.id === ts.table.id)[0];
     const many = state.tables.length > 1;
-
-    // Tables with nothing from the last 60 days are not shown; say which.
-    if (state.noRecent.length) {
-      const names = state.noRecent.map((id) => {
-        const c = TABLES.filter((x) => x.id === id)[0];
-        return c ? text(c.title, this.locale) : id;
-      });
-      const note = el("p", "font-body text-base p-3 mb-4 border-2 border-grey4 rounded-lg", this.tx("no_recent_tables", { list: names.join(", ") }));
-      note.setAttribute("data-role", "no-recent");
-      page.appendChild(note);
-    }
 
     if (many) page.appendChild(this.buildSelector(state));
 

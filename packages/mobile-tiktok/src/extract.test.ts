@@ -205,34 +205,39 @@ test("with a window, dated rows before it, empty and unparsed dates go; undated 
     },
   });
   const r = runExtraction(exp, "2026-10-15 14:00:00");
-  expect(r.tables.map((t) => t.id)).toEqual(["tiktok_username", "tiktok_watch_history"]);
-  expect(r.tables[1].rows).toEqual([["2026-11-01 01:00:00", "new"]]);
+  const filled = r.tables.filter((t) => t.rows.length > 0);
+  expect(filled.map((t) => t.id)).toEqual(["tiktok_username", "tiktok_watch_history"]);
+  expect(filled[1].rows).toEqual([["2026-11-01 01:00:00", "new"]]);
   expect(hasEligibleData(r)).toBe(true);
-  // Every dated table left empty is named, in config order, the old searches
-  // as well as the sections the export does not have at all.
-  expect(r.noRecent).toContain("tiktok_searches");
-  expect(r.noRecent).toContain("tiktok_favorite_sounds");
-  expect(r.noRecent).not.toContain("tiktok_watch_history");
-  expect(r.noRecent).not.toContain("tiktok_username");
-  // Without a window nothing is reported.
-  expect(runExtraction(exp).noRecent).toEqual([]);
+  // Every table stays; an empty one says why.
+  expect(r.tables.map((t) => t.id)).toEqual(TABLES.map((t) => t.id));
+  const why = (ex: typeof r, id: string) => ex.tables.filter((t) => t.id === id)[0].empty;
+  expect(why(r, "tiktok_searches")).toBe("no_recent");
+  expect(why(r, "tiktok_favorite_sounds")).toBe("missing");
+  expect(why(r, "tiktok_activity_summary")).toBe("missing");
+  expect(why(r, "tiktok_watch_history")).toBeUndefined();
+  // Without a window nothing is too old.
+  expect(why(runExtraction(exp), "tiktok_searches")).toBeUndefined();
   // Only undated tables left: nothing eligible.
   const old = runExtraction(exp, "2027-01-01 00:00:00");
-  expect(old.tables.map((t) => t.id)).toEqual(["tiktok_username"]);
+  expect(old.tables.filter((t) => t.rows.length > 0).map((t) => t.id)).toEqual(["tiktok_username"]);
   expect(hasEligibleData(old)).toBe(false);
 });
 
-test("runExtraction drops empty tables and keeps config order", () => {
+test("runExtraction keeps empty tables, marked missing, in config order", () => {
   const exp = jsonExport({
     "Likes and Favorites": { "Favorite Hashtags": { FavoriteHashtagList: [{ Date: "2024-01-01 00:00:00", Link: "l" }] } },
     "Profile And Settings": { "Block List": { BlockList: [{ Date: "2024-01-01 00:00:00", UserName: "u" }] } },
   });
-  expect(runExtraction(exp).tables.map((t) => t.id)).toEqual(["tiktok_favorite_hashtags", "tiktok_block_list"]);
+  const r = runExtraction(exp);
+  expect(r.tables.map((t) => t.id)).toEqual(TABLES.map((t) => t.id));
+  expect(r.tables.filter((t) => t.rows.length > 0).map((t) => t.id)).toEqual(["tiktok_favorite_hashtags", "tiktok_block_list"]);
+  expect(r.tables.filter((t) => t.id === "tiktok_posts")[0].empty).toBe("missing");
 });
 
 test("a dropped section is ignored, not extracted", () => {
   const exp = jsonExport({ "Your Activity": { "Ads Visit History": { AdsVisitHistoryList: [{ CreateTime: "2024-01-01 00:00:00", AdTitle: "q" }] } } });
-  expect(runExtraction(exp).tables).toEqual([]);
+  expect(runExtraction(exp).tables.every((t) => t.rows.length === 0 && t.empty === "missing")).toBe(true);
 });
 
 test("username from JSON and from TXT profile", () => {
@@ -352,7 +357,7 @@ test("documentation tables from a Dutch TXT export", () => {
   expect(table(exp, "tiktok_comments").rows).toEqual([["2024-01-06 01:00:00", "mooi", "", "https://c/1"]]);
 });
 
-test("empty documentation sections give no table", () => {
+test("empty documentation sections give an empty table marked missing", () => {
   const exp = txtExport("nl", { "Hashtag.txt": "Dit gedeelte bevat geen gegevens\n", "Reacties.txt": "" });
-  expect(runExtraction(exp).tables).toEqual([]);
+  expect(runExtraction(exp).tables.every((t) => t.rows.length === 0 && t.empty === "missing")).toBe(true);
 });

@@ -53,7 +53,8 @@ describe.each(names)("parity: %s", (name) => {
   // extract.test.ts.
   const pyIds = expected.tables.map((t) => t.id);
   const all = runExtraction(exp);
-  const actual = { tables: all.tables.filter((t) => pyIds.indexOf(t.id) >= 0), errors: all.errors };
+  // The snapshot leaves empty tables out; the app keeps them (marked empty).
+  const actual = { tables: all.tables.filter((t) => pyIds.indexOf(t.id) >= 0 && t.rows.length > 0), errors: all.errors };
 
   test("username", () => {
     expect(extractUsername(exp)).toBe(expected.username);

@@ -97,14 +97,13 @@ export class Controller {
       // A readable export with nothing in the window is not a failure: tell
       // the participant why there is nothing to share, no error report.
       if (!hasEligibleData(result)) {
-        if (result.tables.length === 0 && Object.keys(result.errors).length > 0) throw new Error("extract_failed");
+        if (!result.tables.some((t) => t.rows.length > 0) && Object.keys(result.errors).length > 0) throw new Error("extract_failed");
         this.phase = "no_eligible";
         this.d.screens.noEligible();
         return;
       }
       this.d.host.log("extracted");
       this.state = new ReviewState(result.tables);
-      this.state.noRecent = result.noRecent || [];
       this.d.host.log("review_shown");
       this.showTables();
     }).catch((err: unknown) => {

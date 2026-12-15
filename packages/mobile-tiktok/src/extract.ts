@@ -6,10 +6,10 @@ import { parseTikTokTxt, parseTxtRecords } from "./txt";
 import { utcTimestampToDatetimeString, amsterdamOffsetMinutes } from "./timestamps";
 import { redactText } from "./redact";
 
-export interface Table { id: string; columns: string[]; rows: string[][] }
-// noRecent: the dated tables left with no row inside the window, so the
-// participant can be told what is missing and why.
-export interface Extraction { tables: Table[]; errors: { [key: string]: number }; noRecent?: string[] }
+// empty: why a table has no rows, shown inside the table: "missing", not in
+// the export at all; "no_recent", rows only from before the window.
+export interface Table { id: string; columns: string[]; rows: string[][]; empty?: "missing" | "no_recent" }
+export interface Extraction { tables: Table[]; errors: { [key: string]: number } }
 export interface Counter { errors: { [key: string]: number }; add(key: string): void }
 
 // Free text the participant wrote: email addresses and their own username are redacted.
@@ -503,24 +503,23 @@ export function hasEligibleData(ex: Extraction): boolean {
 }
 
 // since null: no window (the parity fixtures predate it).
-interface Run { errors: Counter; username: string | null; tables: Table[]; since: string | null; noRecent: string[] }
+interface Run { errors: Counter; username: string | null; tables: Table[]; since: string | null }
 
 function beginRun(exp: Export, since: string | null): Run {
-  return { errors: makeCounter(), username: extractUsername(exp), tables: [], since, noRecent: [] };
+  return { errors: makeCounter(), username: extractUsername(exp), tables: [], since };
 }
 
 // One table's work. The synchronous and the yielding driver below share it so
 // the two can never extract different things.
 function runStep(run: Run, exp: Export, id: string): void {
   const t = extractTable(id, exp, run.errors);
+  // Every table is kept, an empty one with the reason it is empty.
+  if (t.rows.length === 0) { t.empty = "missing"; run.tables.push(t); return; }
   const dateIdx = t.columns.indexOf("Date");
   const since = run.since;
   // An empty or unparsed date cannot be shown to be recent, so it goes too.
   if (since !== null && dateIdx >= 0) t.rows = t.rows.filter((r) => DATETIME.test(r[dateIdx]) && r[dateIdx] >= since);
-  if (t.rows.length === 0) {
-    if (since !== null && dateIdx >= 0) run.noRecent.push(id);
-    return;
-  }
+  if (t.rows.length === 0) { t.empty = "no_recent"; run.tables.push(t); return; }
   const redactIdx = t.columns.map((c, i) => (REDACTED_COLUMNS.indexOf(c) >= 0 ? i : -1)).filter((i) => i >= 0);
   if (redactIdx.length) {
     for (const row of t.rows) for (const i of redactIdx) row[i] = redactText(row[i], run.username);
@@ -529,7 +528,7 @@ function runStep(run: Run, exp: Export, id: string): void {
 }
 
 function endRun(run: Run): Extraction {
-  return { tables: run.tables, errors: run.errors.errors, noRecent: run.noRecent };
+  return { tables: run.tables, errors: run.errors.errors };
 }
 
 export function runExtraction(exp: Export, since: string | null = null): Extraction {

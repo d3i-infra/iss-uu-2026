@@ -815,18 +815,18 @@ test("the share button is success green like the desktop's, not primary blue", (
   expect(donate.className).not.toContain("bg-primary");
 });
 
-test("the tables screen names the tables with nothing from the last 60 days", () => {
+test("an empty table says why inside the table", () => {
   const { root, s } = setup("nl");
-  const state = new ReviewState([watchHistory(3)]);
-  state.noRecent = ["tiktok_comments"];
+  const old: Table = { id: "tiktok_comments", columns: ["Date", "Comment"], rows: [], empty: "no_recent" };
+  const state = new ReviewState([old, watchHistory(3)]);
   s.tables(state);
-  const note = root.querySelector("[data-role=no-recent]") as HTMLElement;
-  expect(note.textContent).toContain("afgelopen 60 dagen");
-  expect(note.textContent).toContain("Je reacties");
+  expect((root.querySelector("[data-role=rows] tbody td") as HTMLElement).textContent).toBe("Geen gegevens uit de afgelopen 60 dagen");
+  expect((root.querySelector("[data-role=summary]") as HTMLElement).textContent).toContain("Geen gegevens uit de afgelopen 60 dagen");
 });
 
-test("no note when every dated table has recent data", () => {
-  const { root, s } = setup();
-  s.tables(new ReviewState([watchHistory(3)]));
-  expect(root.querySelector("[data-role=no-recent]")).toBeNull();
+test("a table missing from the file says so inside the table", () => {
+  const { root, s } = setup("nl");
+  const missing: Table = { id: "tiktok_comments", columns: ["Date", "Comment"], rows: [], empty: "missing" };
+  s.tables(new ReviewState([missing]));
+  expect((root.querySelector("[data-role=rows] tbody td") as HTMLElement).textContent).toBe("Deze gegevens staan niet in je bestand");
 });
