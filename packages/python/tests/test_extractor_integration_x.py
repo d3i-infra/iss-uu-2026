@@ -9,6 +9,7 @@ Tests skip when no fixture is found — CI runs clean without real data.
 import pytest
 
 from extractor_integration_helpers import ExtractorSpec, find_fixture, make_reader
+from port.platforms import x
 from port.platforms.x import (
     DDP_CATEGORIES,
     account_to_df,
@@ -28,6 +29,13 @@ SPECS = [
     ExtractorSpec(name="personalization_to_df", extractor=personalization_to_df),
 ]
 # blocked_to_df and muted_to_df are left out: an account may block or mute no one.
+
+
+@pytest.fixture(autouse=True)
+def _open_window(monkeypatch):
+    # The real test export predates the study window (WINDOW_START); this test
+    # checks the extractors still read it, not the window.
+    monkeypatch.setattr(x, "WINDOW_START", "1970-01-01 00:00:00")
 
 
 @pytest.fixture(scope="module")

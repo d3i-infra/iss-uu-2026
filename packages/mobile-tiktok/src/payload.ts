@@ -1,14 +1,14 @@
 import type { ReviewState } from "./review/state";
 
 export const DECLINE_PAYLOAD = '{"status": "data_submission declined"}';
-// Donated when a valid export holds nothing from the last 60 days, so the
+// Donated when a valid export holds nothing since 1 December 2026, so the
 // researchers can tell such a participant from one who never donated.
 export const NO_ELIGIBLE_PAYLOAD = '{"status": "no eligible data"}';
 
 // Why a table is empty, donated with it so the researchers see the same
 // reason the participant saw (Table.empty).
 export const EMPTY_STATUS: { [reason: string]: string } = {
-  no_recent: "no eligible data: nothing from the last 60 days",
+  no_recent: "no eligible data: nothing since 1 December 2026",
   missing: "no eligible data: not in the file",
 };
 

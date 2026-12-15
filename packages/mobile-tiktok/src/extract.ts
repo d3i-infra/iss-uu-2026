@@ -3,7 +3,7 @@ import { TABLES } from "./config";
 import { get, getFirst, itemGet, isRecord, cellText } from "./lookup";
 import type { Key } from "./lookup";
 import { parseTikTokTxt, parseTxtRecords } from "./txt";
-import { utcTimestampToDatetimeString, amsterdamOffsetMinutes } from "./timestamps";
+import { utcTimestampToDatetimeString } from "./timestamps";
 import { redactText } from "./redact";
 
 // empty: why a table has no rows, shown inside the table: "missing", not in
@@ -481,20 +481,13 @@ export function extractTable(id: string, exp: Export, errors: Counter): Table {
   return { id, columns: out.columns, rows: out.rows };
 }
 
-// Only TikTok data from the last 60 days is eligible (DDP_extraction_overview).
-export const WINDOW_DAYS = 60;
+// Only TikTok data from 1 December 2026 (Amsterdam time) up to the donation is
+// eligible: the period in the ethics application. It is in the "YYYY-MM-DD
+// HH:MM:SS" form the Date cells use, so a cell is in the window when it sorts
+// at or after it. Set at build time (vite.config.ts) so the e2e flows can move
+// it back to their fixtures' dates; a release always builds with the default.
+export const WINDOW_START: string = __WINDOW_START__;
 const DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
-
-function pad(n: number): string { return n < 10 ? "0" + n : String(n); }
-
-// The start of the window, in the Amsterdam "YYYY-MM-DD HH:MM:SS" form the
-// Date cells use, so a cell is in the window when it sorts at or after it.
-export function windowStart(now: Date, days: number = WINDOW_DAYS): string {
-  const d = new Date(now.getTime() - days * 86400000);
-  const local = new Date(d.getTime() + amsterdamOffsetMinutes(d.getTime()) * 60000);
-  return local.getUTCFullYear() + "-" + pad(local.getUTCMonth() + 1) + "-" + pad(local.getUTCDate()) + " " +
-    pad(local.getUTCHours()) + ":" + pad(local.getUTCMinutes()) + ":" + pad(local.getUTCSeconds());
-}
 
 // A package is worth showing only when some dated table kept a row: undated
 // tables (username, settings) alone say nothing about recent use.

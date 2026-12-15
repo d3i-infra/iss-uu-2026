@@ -266,8 +266,8 @@ export class Screens {
     this.finish();
   }
 
-  // An empty table says why: not in the export, or nothing from the last 60
-  // days. A table the participant emptied themselves just has no data.
+  // An empty table says why: not in the export, or nothing since the window
+  // start. A table the participant emptied themselves just has no data.
   private emptyText(ts: TableState): string {
     const why = ts.table.rows.length === 0 ? ts.table.empty : undefined;
     return this.tx(why ? "empty_" + why : "no_data");

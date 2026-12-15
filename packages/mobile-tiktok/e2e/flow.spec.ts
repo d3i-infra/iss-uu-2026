@@ -22,10 +22,10 @@ async function waitForExit(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as unknown as { __host: HostState }).__host.exits.length > 0);
 }
 
-// The app keeps only the last 60 days of TikTok data, counted from today.
-// Pinning today keeps the synthetic fixtures' fixed dates in or out of that
-// window for good: from 2026-05-01 it starts 2026-03-02, which keeps the 2026
-// rows and drops the 2025 and 2024 ones.
+// The e2e build moves the study window's start back to 2026-03-01
+// (playwright.config.ts), which keeps the synthetic fixtures' 2026 rows and
+// drops the 2025 and 2024 ones. Pinning today keeps the flows independent of
+// the real date.
 const TODAY = new Date("2026-05-01T00:00:00Z");
 
 // The app defaults to Dutch; these flows read English unless a test asks for
@@ -188,7 +188,7 @@ test("a valid export with no eligible data explains why; continue donates the no
   const app = await open(page);
   await pick(page, app, "json_sparse.zip");
   await expect(app.locator("h1")).toHaveText("No recent TikTok data");
-  await expect(app.locator("p").first()).toContainText("last 60 days");
+  await expect(app.locator("p").first()).toContainText("since 1 December 2026");
   // Continue is the only way on: no report, no other file, no stop.
   await expect(app.locator("button")).toHaveCount(1);
   await expect(app.locator("input[type=file]")).toHaveCount(0);

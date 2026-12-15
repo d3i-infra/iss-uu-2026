@@ -820,8 +820,8 @@ test("an empty table says why inside the table", () => {
   const old: Table = { id: "tiktok_comments", columns: ["Date", "Comment"], rows: [], empty: "no_recent" };
   const state = new ReviewState([old, watchHistory(3)]);
   s.tables(state);
-  expect((root.querySelector("[data-role=rows] tbody td") as HTMLElement).textContent).toBe("Geen gegevens uit de afgelopen 60 dagen");
-  expect((root.querySelector("[data-role=summary]") as HTMLElement).textContent).toContain("Geen gegevens uit de afgelopen 60 dagen");
+  expect((root.querySelector("[data-role=rows] tbody td") as HTMLElement).textContent).toBe("Geen gegevens sinds 1 december 2026");
+  expect((root.querySelector("[data-role=summary]") as HTMLElement).textContent).toContain("Geen gegevens sinds 1 december 2026");
 });
 
 test("a table missing from the file says so inside the table", () => {

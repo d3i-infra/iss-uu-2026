@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { runExtraction, runExtractionAsync, extractTable, extractUsername, windowStart, hasEligibleData } from "./extract";
+import { runExtraction, runExtractionAsync, extractTable, extractUsername, WINDOW_START, hasEligibleData } from "./extract";
 import { openExport } from "./archive";
 import { TABLES, label } from "./config";
 import type { Export } from "./archive";
@@ -188,9 +188,8 @@ test("favorite sounds and followers from JSON", () => {
   expect(extractTable("tiktok_followers", exp, counter()).rows).toEqual([["2026-10-14 12:28:51", "fan_one"]]);
 });
 
-test("windowStart is 60 days back, in Amsterdam time", () => {
-  expect(windowStart(new Date("2026-12-15T12:00:00Z"))).toBe("2026-10-16 14:00:00");
-  expect(windowStart(new Date("2026-07-01T00:00:00Z"))).toBe("2026-05-02 02:00:00");
+test("the study window starts 1 December 2026, Amsterdam time", () => {
+  expect(WINDOW_START).toBe("2026-12-01 00:00:00");
 });
 
 test("with a window, dated rows before it, empty and unparsed dates go; undated tables stay", () => {

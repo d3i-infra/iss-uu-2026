@@ -91,6 +91,12 @@ TWEETS_PATTERN = r"(^|/)tweets(-part\d+)?\.js$"
 
 X_DATE_FORMAT = "%a %b %d %H:%M:%S %z %Y"
 
+#: Only posts from this moment on (Amsterdam time) are collected: the period in
+#: the ethics application, 1 December 2026 up to the donation. A post whose date
+#: cannot be read cannot be shown to fall inside it, so it is left out too.
+WINDOW_START = "2026-12-01 00:00:00"
+_DATETIME = r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"
+
 
 def _parts_pattern(name: str) -> str:
     """``<name>.js`` and its further parts (``<name>-part1.js``, ...) under data/."""
@@ -380,6 +386,9 @@ def tweets_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
             rows,
             columns=["Date", "Type", "Text", "ReplyTo", "Hashtags", "Media", "Likes", "Reposts", "Id"],
         )  # pyright: ignore
+        out = out[out["Date"].str.match(_DATETIME) & (out["Date"] >= WINDOW_START)]
+        if out.empty:
+            return pd.DataFrame()
         out["Text"] = out["Text"].str.replace(eh.EMAIL_PATTERN, "[email]", regex=True)
         out = out.sort_values("Date", ascending=False)
     except Exception as e:

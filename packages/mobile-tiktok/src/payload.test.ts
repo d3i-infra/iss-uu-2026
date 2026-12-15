@@ -64,7 +64,7 @@ test("an empty table is donated with the reason it is empty", () => {
     { id: "tiktok_block_list", columns: ["Date", "UserName"], rows: [], empty: "missing" },
   ]);
   expect(JSON.parse(serializePayload(s))).toEqual([
-    { tiktok_favorite_sounds: [], "deleted row count": "0", status: "no eligible data: nothing from the last 60 days" },
+    { tiktok_favorite_sounds: [], "deleted row count": "0", status: "no eligible data: nothing since 1 December 2026" },
     { tiktok_block_list: [], "deleted row count": "0", status: "no eligible data: not in the file" },
   ]);
 });

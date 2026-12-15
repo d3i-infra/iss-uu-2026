@@ -8,7 +8,11 @@ const pkg = JSON.parse(readFileSync(path.join(dirname, "package.json"), "utf8"))
 
 export default defineConfig({
   base: "./",
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // Start of the study window (src/extract.ts). Only the e2e build overrides it.
+    __WINDOW_START__: JSON.stringify(process.env.TIKTOK_WINDOW_START || "2026-12-01 00:00:00"),
+  },
   build: {
     target: "safari12",
     modulePreload: { polyfill: false },

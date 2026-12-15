@@ -4,8 +4,19 @@ import io
 import json
 import zipfile
 
+import pytest
+
 from port.helpers.validate import validate_zip
 from port.platforms import x
+
+STUDY_WINDOW_START = x.WINDOW_START
+
+
+@pytest.fixture(autouse=True)
+def _open_window(monkeypatch):
+    # The synthetic posts predate the study window; open it for every test but
+    # the ones about the window itself.
+    monkeypatch.setattr(x, "WINDOW_START", "1970-01-01 00:00:00")
 
 
 def _js(name: str, payload: list) -> str:
@@ -82,6 +93,23 @@ def test_tweet_text_redacts_email_and_carries_hashtags_and_media():
     assert row["Text"] == "mail me at [email] #research"
     assert row["Hashtags"] == "#research"
     assert row["Media"] == "https://pbs/1.jpg"
+
+
+def test_only_posts_from_the_window_start_are_kept(monkeypatch):
+    monkeypatch.setattr(x, "WINDOW_START", "2019-07-28 22:35:10")
+    tables, _ = _tables(FULL)
+    assert list(tables["x_tweets"]["Id"]) == ["1", "2"]
+
+
+def test_no_posts_in_the_window_gives_no_posts_table(monkeypatch):
+    monkeypatch.setattr(x, "WINDOW_START", "2026-12-01 00:00:00")
+    tables, _ = _tables(FULL)
+    assert "x_tweets" not in tables
+    assert "x_account" in tables
+
+
+def test_window_starts_on_1_december_2026():
+    assert STUDY_WINDOW_START == "2026-12-01 00:00:00"
 
 
 def test_tweets_only_export_is_accepted():
