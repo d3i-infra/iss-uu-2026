@@ -814,3 +814,19 @@ test("the share button is success green like the desktop's, not primary blue", (
   expect(donate.className).toContain("bg-success");
   expect(donate.className).not.toContain("bg-primary");
 });
+
+test("the tables screen names the tables with nothing from the last 60 days", () => {
+  const { root, s } = setup("nl");
+  const state = new ReviewState([watchHistory(3)]);
+  state.noRecent = ["tiktok_comments"];
+  s.tables(state);
+  const note = root.querySelector("[data-role=no-recent]") as HTMLElement;
+  expect(note.textContent).toContain("afgelopen 60 dagen");
+  expect(note.textContent).toContain("Je reacties");
+});
+
+test("no note when every dated table has recent data", () => {
+  const { root, s } = setup();
+  s.tables(new ReviewState([watchHistory(3)]));
+  expect(root.querySelector("[data-role=no-recent]")).toBeNull();
+});

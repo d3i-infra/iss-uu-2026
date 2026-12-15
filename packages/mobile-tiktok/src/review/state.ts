@@ -82,6 +82,8 @@ function rowMatches(row: string[], needle: string): boolean {
 export class ReviewState {
   readonly tables: TableState[];
   activeIndex = 0;
+  // Ids of dated tables with nothing from the last 60 days (Extraction.noRecent).
+  noRecent: string[] = [];
 
   constructor(tables: Table[]) {
     this.tables = tables.map((table) => ({

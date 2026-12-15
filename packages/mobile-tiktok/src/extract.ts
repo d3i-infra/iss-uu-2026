@@ -7,7 +7,9 @@ import { utcTimestampToDatetimeString, amsterdamOffsetMinutes } from "./timestam
 import { redactText } from "./redact";
 
 export interface Table { id: string; columns: string[]; rows: string[][] }
-export interface Extraction { tables: Table[]; errors: { [key: string]: number } }
+// noRecent: the dated tables left with no row inside the window, so the
+// participant can be told what is missing and why.
+export interface Extraction { tables: Table[]; errors: { [key: string]: number }; noRecent?: string[] }
 export interface Counter { errors: { [key: string]: number }; add(key: string): void }
 
 // Free text the participant wrote: email addresses and their own username are redacted.
@@ -501,10 +503,10 @@ export function hasEligibleData(ex: Extraction): boolean {
 }
 
 // since null: no window (the parity fixtures predate it).
-interface Run { errors: Counter; username: string | null; tables: Table[]; since: string | null }
+interface Run { errors: Counter; username: string | null; tables: Table[]; since: string | null; noRecent: string[] }
 
 function beginRun(exp: Export, since: string | null): Run {
-  return { errors: makeCounter(), username: extractUsername(exp), tables: [], since };
+  return { errors: makeCounter(), username: extractUsername(exp), tables: [], since, noRecent: [] };
 }
 
 // One table's work. The synchronous and the yielding driver below share it so
@@ -515,7 +517,10 @@ function runStep(run: Run, exp: Export, id: string): void {
   const since = run.since;
   // An empty or unparsed date cannot be shown to be recent, so it goes too.
   if (since !== null && dateIdx >= 0) t.rows = t.rows.filter((r) => DATETIME.test(r[dateIdx]) && r[dateIdx] >= since);
-  if (t.rows.length === 0) return;
+  if (t.rows.length === 0) {
+    if (since !== null && dateIdx >= 0) run.noRecent.push(id);
+    return;
+  }
   const redactIdx = t.columns.map((c, i) => (REDACTED_COLUMNS.indexOf(c) >= 0 ? i : -1)).filter((i) => i >= 0);
   if (redactIdx.length) {
     for (const row of t.rows) for (const i of redactIdx) row[i] = redactText(row[i], run.username);
@@ -524,7 +529,7 @@ function runStep(run: Run, exp: Export, id: string): void {
 }
 
 function endRun(run: Run): Extraction {
-  return { tables: run.tables, errors: run.errors.errors };
+  return { tables: run.tables, errors: run.errors.errors, noRecent: run.noRecent };
 }
 
 export function runExtraction(exp: Export, since: string | null = null): Extraction {

@@ -28,9 +28,12 @@ async function waitForExit(page: Page): Promise<void> {
 // rows and drops the 2025 and 2024 ones.
 const TODAY = new Date("2026-05-01T00:00:00Z");
 
+// The app defaults to Dutch; these flows read English unless a test asks for
+// a locale itself.
 async function open(page: Page, query = ""): Promise<FrameLocator> {
   await page.clock.setFixedTime(TODAY);
-  await page.goto("/fake-host.html" + query);
+  const q = query.indexOf("locale=") >= 0 ? query : (query ? query + "&" : "?") + "locale=en";
+  await page.goto("/fake-host.html" + q);
   const app = page.frameLocator("#app");
   await expect(page.locator("#state")).toHaveText("initialized");
   // The fake host (like mono) keeps the iframe hidden for a beat after
@@ -185,7 +188,7 @@ test("a valid export with no eligible data explains why; continue donates the no
   const app = await open(page);
   await pick(page, app, "json_sparse.zip");
   await expect(app.locator("h1")).toHaveText("No recent TikTok data");
-  await expect(app.locator("p").first()).toContainText("last two months");
+  await expect(app.locator("p").first()).toContainText("last 60 days");
   // Continue is the only way on: no report, no other file, no stop.
   await expect(app.locator("button")).toHaveCount(1);
   await expect(app.locator("input[type=file]")).toHaveCount(0);

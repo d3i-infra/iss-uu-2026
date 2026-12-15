@@ -48,12 +48,12 @@ test("ready resolves with the locale and sends initialized", async () => {
   expect(posts[0]).toEqual({ __type__: "CommandSystemEvent", name: "initialized" });
 });
 
-test("unknown locale falls back to en", async () => {
+test("unknown locale falls back to nl", async () => {
   const { win, listeners } = fakeWindow();
   const { port } = fakePort();
   const host = connectHost(win, fakeDoc(100));
   init(win, listeners, port, "de");
-  expect(await host.ready).toBe("en");
+  expect(await host.ready).toBe("nl");
 });
 
 test("donate resolves only on the reply with the same key", async () => {

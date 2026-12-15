@@ -48,9 +48,9 @@ def test_extracts_session_platform_locale(recording_process):
     assert ui_locale.get_ui_locale() == "nl"
 
 
-def test_missing_locale_defaults_en(recording_process):
+def test_missing_locale_defaults_nl(recording_process):
     wrapper = start({"sessionId": "abc123", "platform": "example"})
 
     assert recording_process[0] == ("abc123", "example")
     assert wrapper.platform == "example"
-    assert ui_locale.get_ui_locale() == "en"
+    assert ui_locale.get_ui_locale() == "nl"

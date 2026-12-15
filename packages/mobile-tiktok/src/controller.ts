@@ -104,6 +104,7 @@ export class Controller {
       }
       this.d.host.log("extracted");
       this.state = new ReviewState(result.tables);
+      this.state.noRecent = result.noRecent || [];
       this.d.host.log("review_shown");
       this.showTables();
     }).catch((err: unknown) => {

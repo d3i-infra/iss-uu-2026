@@ -18,8 +18,8 @@ def reset_ui_locale():
     ui_locale.set_ui_locale(None)
 
 
-def test_default_locale_is_en():
-    assert ui_locale.get_ui_locale() == "en"
+def test_default_locale_is_nl():
+    assert ui_locale.get_ui_locale() == "nl"
 
 
 def test_set_and_get_locale():
@@ -27,29 +27,29 @@ def test_set_and_get_locale():
     assert ui_locale.get_ui_locale() == "nl"
 
 
-def test_set_none_defaults_to_en():
+def test_set_none_defaults_to_nl():
     ui_locale.set_ui_locale("nl")
     ui_locale.set_ui_locale(None)
-    assert ui_locale.get_ui_locale() == "en"
+    assert ui_locale.get_ui_locale() == "nl"
 
 
-def test_set_empty_string_defaults_to_en():
+def test_set_empty_string_defaults_to_nl():
     ui_locale.set_ui_locale("nl")
     ui_locale.set_ui_locale("")
-    assert ui_locale.get_ui_locale() == "en"
+    assert ui_locale.get_ui_locale() == "nl"
 
 
-def test_set_non_string_defaults_to_en():
+def test_set_non_string_defaults_to_nl():
     ui_locale.set_ui_locale("nl")
     ui_locale.set_ui_locale(123)
-    assert ui_locale.get_ui_locale() == "en"
+    assert ui_locale.get_ui_locale() == "nl"
 
 
-def test_set_unsupported_locale_defaults_to_en():
+def test_set_unsupported_locale_defaults_to_nl():
     """Unsupported locales are normalized to the default, not stored verbatim."""
     ui_locale.set_ui_locale("nl")
     ui_locale.set_ui_locale("ro")
-    assert ui_locale.get_ui_locale() == "en"
+    assert ui_locale.get_ui_locale() == "nl"
 
 
 def test_module_constants_form_a_consistent_locale_set():

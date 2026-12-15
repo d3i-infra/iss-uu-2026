@@ -43,8 +43,8 @@ def _table(**overrides) -> dict:
 # --- seed case 1: missing English -------------------------------------------
 
 
-def test_bundle_without_english_is_an_error():
-    tables = [_table(title={"nl": "Alleen Nederlands"})]
+def test_bundle_without_dutch_is_an_error():
+    tables = [_table(title={"en": "English only"})]
 
     errors, warnings = validate_ui_content(tables)
 
@@ -54,8 +54,8 @@ def test_bundle_without_english_is_an_error():
     assert DEFAULT_UI_LOCALE in errors[0]
 
 
-def test_header_without_english_is_an_error():
-    tables = [_table(headers={"col_a": {"nl": "Kolom A"}})]
+def test_header_without_dutch_is_an_error():
+    tables = [_table(headers={"col_a": {"en": "Column A"}})]
 
     errors, _ = validate_ui_content(tables)
 
@@ -101,14 +101,14 @@ def test_visualization_titles_are_checked_too():
     assert "visualizations" in errors[0]
 
 
-def test_visualization_group_label_without_english_is_an_error():
+def test_visualization_group_label_without_dutch_is_an_error():
     tables = [
         _table(
             visualizations=[
                 {
                     "title": {"en": "Videos over time", "nl": "Video's in de tijd"},
                     "type": "area",
-                    "group": {"column": "Date", "label": {"nl": "Alleen Nederlands"}},
+                    "group": {"column": "Date", "label": {"en": "English only"}},
                 }
             ]
         )
@@ -120,7 +120,7 @@ def test_visualization_group_label_without_english_is_an_error():
     assert "visualizations[0].group.label" in errors[0]
 
 
-def test_visualization_values_label_without_english_is_an_error():
+def test_visualization_values_label_without_dutch_is_an_error():
     tables = [
         _table(
             visualizations=[
@@ -128,7 +128,7 @@ def test_visualization_values_label_without_english_is_an_error():
                     "title": {"en": "Videos over time", "nl": "Video's in de tijd"},
                     "type": "area",
                     "group": {"column": "Date"},
-                    "values": [{"aggregate": "count", "label": {"nl": "Alleen Nederlands"}}],
+                    "values": [{"aggregate": "count", "label": {"en": "English only"}}],
                 }
             ]
         )
@@ -192,8 +192,8 @@ def test_unknown_locale_keys_produce_a_single_aggregate_warning():
     tables = [
         _table(
             id=f"t{i}",
-            title={"en": "Title", unknown: "Titel"},
-            description={"en": "Description", unknown: "Beschrijving"},
+            title={"en": "Title", "nl": "Titel", unknown: "Titel"},
+            description={"en": "Description", "nl": "Beschrijving", unknown: "Beschrijving"},
         )
         for i in range(5)
     ]
@@ -283,7 +283,7 @@ def test_platform_info_languages_are_never_inspected():
 def test_coverage_counts_present_and_empty_per_locale():
     tables = [
         _table(id="t0"),
-        _table(id="t1", description={"en": "", "nl": "Iets"}),
+        _table(id="t1", description={"en": "Something", "nl": ""}),
     ]
 
     coverage = ui_content_coverage(tables)
@@ -292,7 +292,7 @@ def test_coverage_counts_present_and_empty_per_locale():
     assert coverage["total"] == 8
     assert coverage["present"][DEFAULT_UI_LOCALE] == 7
     assert coverage["empty"][DEFAULT_UI_LOCALE] == 1
-    assert coverage["present"]["nl"] == 8
+    assert coverage["present"]["en"] == 8
     for locale in PROVISIONAL_UI_LOCALES:
         assert coverage["present"][locale] == 0
 

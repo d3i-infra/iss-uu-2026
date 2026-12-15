@@ -33,8 +33,8 @@ describe('resolvePlaceholder', () => {
   })
 
   it('resolves the example through the same locale-fallback chain as other UI text', () => {
-    // Only en+nl present on the example -> de falls back to default locale (en).
+    // Only en+nl present on the example -> de falls back to default locale (nl).
     const example = { translations: { en: 'Example: a.zip, b.zip', nl: 'Voorbeeld: a.zip, b.zip' } }
-    expect(resolvePlaceholder(example, 'de')).toBe('Example: a.zip, b.zip')
+    expect(resolvePlaceholder(example, 'de')).toBe('Voorbeeld: a.zip, b.zip')
   })
 })

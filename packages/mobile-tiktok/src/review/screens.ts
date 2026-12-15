@@ -755,6 +755,17 @@ export class Screens {
     const cfg = TABLES.filter((c) => c.id === ts.table.id)[0];
     const many = state.tables.length > 1;
 
+    // Tables with nothing from the last 60 days are not shown; say which.
+    if (state.noRecent.length) {
+      const names = state.noRecent.map((id) => {
+        const c = TABLES.filter((x) => x.id === id)[0];
+        return c ? text(c.title, this.locale) : id;
+      });
+      const note = el("p", "font-body text-base p-3 mb-4 border-2 border-grey4 rounded-lg", this.tx("no_recent_tables", { list: names.join(", ") }));
+      note.setAttribute("data-role", "no-recent");
+      page.appendChild(note);
+    }
+
     if (many) page.appendChild(this.buildSelector(state));
 
     // consent_form_viz.tsx's TableContainer.

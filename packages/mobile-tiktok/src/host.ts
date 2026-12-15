@@ -23,7 +23,8 @@ interface PortLike {
 
 function toLocale(raw: unknown): Locale {
   const s = typeof raw === "string" ? raw.toLowerCase() : "";
-  return s.indexOf("nl") === 0 ? "nl" : "en";
+  // Dutch unless the host asks for English: the study's default language.
+  return s.indexOf("en") === 0 ? "en" : "nl";
 }
 
 export function connectHost(win: Window, doc: Document, measure?: () => number): Host {

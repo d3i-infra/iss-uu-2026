@@ -22,20 +22,20 @@ describe('resolveText', () => {
     expect(resolveText(text, 'nl')).toBe('Verwijder')
   })
 
-  it('falls back to the default locale (en) when the locale is missing', () => {
+  it('falls back to the default locale (nl) when the locale is missing', () => {
     const text = { translations: { en: 'Delete', nl: 'Verwijder' } }
-    expect(resolveText(text, 'de')).toBe('Delete')
+    expect(resolveText(text, 'de')).toBe('Verwijder')
   })
 
-  it('falls back to the first available translation when en is missing too', () => {
-    const text = { translations: { nl: 'Verwijder' } }
-    expect(resolveText(text, 'de')).toBe('Verwijder')
+  it('falls back to the first available translation when nl is missing too', () => {
+    const text = { translations: { en: 'Delete' } }
+    expect(resolveText(text, 'de')).toBe('Delete')
   })
 
   it('resolves a TextBundle string table', () => {
     const bundle = new TextBundle().add('en', 'Search').add('nl', 'Zoeken')
     expect(resolveText(bundle, 'nl')).toBe('Zoeken')
-    expect(resolveText(bundle, 'it')).toBe('Search')
+    expect(resolveText(bundle, 'it')).toBe('Zoeken')
   })
 
   it('treats an empty translation as a deliberate hit, not a miss', () => {
@@ -70,12 +70,12 @@ describe('resolveFlatText', () => {
     expect(resolveFlatText({ en: 'a', nl: 'b' }, 'nl')).toBe('b')
   })
 
-  it('falls back to the default locale (en) for an unlisted locale', () => {
-    expect(resolveFlatText({ en: 'a', nl: 'b' }, 'de')).toBe('a')
+  it('falls back to the default locale (nl) for an unlisted locale', () => {
+    expect(resolveFlatText({ en: 'a', nl: 'b' }, 'de')).toBe('b')
   })
 
-  it('falls back to the first available entry when en is missing', () => {
-    expect(resolveFlatText({ nl: 'b', it: 'c' }, 'de')).toBe('b')
+  it('falls back to the first available entry when nl is missing', () => {
+    expect(resolveFlatText({ en: 'a', it: 'c' }, 'de')).toBe('a')
   })
 
   it('passes strings through unchanged (config labels may be plain strings)', () => {
@@ -104,7 +104,7 @@ describe('resolveAll', () => {
       undo: new TextBundle().add('en', 'Undo').add('nl', 'Herstel')
     }
     expect(resolveAll(translations, 'nl')).toEqual({ delete: 'Verwijder', undo: 'Herstel' })
-    expect(resolveAll(translations, 'de')).toEqual({ delete: 'Delete', undo: 'Undo' })
+    expect(resolveAll(translations, 'de')).toEqual({ delete: 'Verwijder', undo: 'Herstel' })
   })
 
   it('keeps every key even when a value is junk', () => {

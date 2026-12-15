@@ -208,6 +208,14 @@ test("with a window, dated rows before it, empty and unparsed dates go; undated 
   expect(r.tables.map((t) => t.id)).toEqual(["tiktok_username", "tiktok_watch_history"]);
   expect(r.tables[1].rows).toEqual([["2026-11-01 01:00:00", "new"]]);
   expect(hasEligibleData(r)).toBe(true);
+  // Every dated table left empty is named, in config order, the old searches
+  // as well as the sections the export does not have at all.
+  expect(r.noRecent).toContain("tiktok_searches");
+  expect(r.noRecent).toContain("tiktok_favorite_sounds");
+  expect(r.noRecent).not.toContain("tiktok_watch_history");
+  expect(r.noRecent).not.toContain("tiktok_username");
+  // Without a window nothing is reported.
+  expect(runExtraction(exp).noRecent).toEqual([]);
   // Only undated tables left: nothing eligible.
   const old = runExtraction(exp, "2027-01-01 00:00:00");
   expect(old.tables.map((t) => t.id)).toEqual(["tiktok_username"]);
