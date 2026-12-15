@@ -57,13 +57,16 @@ import pandas as pd
 import port.helpers.extraction_helpers as eh
 import port.helpers.validate as validate
 from port.helpers.extraction_helpers import ZipArchiveReader
-from port.helpers.flow_builder import FlowBuilder
+import port.api.props as props
+import port.helpers.port_helpers as ph
+from port.helpers.flow_builder import FlowBuilder, TaskIncompleteError
 
 from port.helpers.validate import (
     DDPCategory,
     DDPFiletype,
     Language,
 )
+from port.api.commands import CommandUIRender
 from port.api.d3i_props import ExtractionResult
 from port.api.file_utils import SeekableBinaryReader
 from port.helpers.table_extractor import (
@@ -388,7 +391,9 @@ def tweets_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
         )  # pyright: ignore
         out = out[out["Date"].str.match(_DATETIME) & (out["Date"] >= WINDOW_START)]
         if out.empty:
-            return pd.DataFrame()
+            out = pd.DataFrame()
+            out.attrs["empty_reason"] = "no_recent"
+            return out
         out["Text"] = out["Text"].str.replace(eh.EMAIL_PATTERN, "[email]", regex=True)
         out = out.sort_values("Date", ascending=False)
     except Exception as e:
@@ -743,7 +748,40 @@ def extraction(x_zip: SeekableBinaryReader, validation) -> ExtractionResult:
     config = load_port_config(EXTRACTOR_REGISTRY, "x")
     errors: Counter = Counter()
     reader = ZipArchiveReader(x_zip, validation.archive_members, errors)
-    return run_extraction(reader, errors, config)
+    return run_extraction(reader, errors, config, empty_reasons=EMPTY_REASONS)
+
+
+#: Every X table is shown, an empty one with why (mirrors packages/mobile-tiktok):
+#: the text inside the table, and the status donated with it.
+EMPTY_REASONS: dict[str, tuple[props.Translatable, str]] = {
+    "no_recent": (
+        props.Translatable({"en": "No data since 1 December 2026", "nl": "Geen gegevens sinds 1 december 2026"}),
+        "no eligible data: nothing since 1 December 2026",
+    ),
+    "missing": (
+        props.Translatable({"en": "This data is not in your file", "nl": "Deze gegevens staan niet in je bestand"}),
+        "no eligible data: not in the file",
+    ),
+}
+
+#: Donated when a readable export holds no data at all, so the researchers can
+#: tell such a participant from one who never donated.
+NO_ELIGIBLE_PAYLOAD = json.dumps({"status": "no eligible data"})
+
+
+def render_no_eligible_data_page() -> CommandUIRender:
+    """The participant's file has nothing to share: say why, offer only Continue."""
+    header = props.PropsUIHeader(props.Translatable({"en": "No recent X data", "nl": "Geen recente X-gegevens"}))
+    body = props.PropsUIPromptConfirm(
+        text=props.Translatable({
+            "en": "Your file was read, but it has no X data since 1 December 2026, so there is no data "
+                  "to share. Press \"Continue\" to go on.",
+            "nl": "Je bestand is gelezen, maar er staan geen X-gegevens sinds 1 december 2026 in. Er zijn "
+                  "dus geen gegevens om te delen. Klik op 'Doorgaan' om verder te gaan.",
+        }),
+        ok=props.Translatable({"en": "Continue", "nl": "Doorgaan"}),
+    )
+    return CommandUIRender(props.PropsUIPageDataSubmission("X", header, body))
 
 
 class XFlow(FlowBuilder):
@@ -757,6 +795,13 @@ class XFlow(FlowBuilder):
 
     def extract_data(self, file_value, validation):
         return extraction(file_value, validation)
+
+    def handle_no_data(self):
+        _ = yield render_no_eligible_data_page()
+        result = yield ph.donate(f"{self.session_id}-{self.platform_name.lower()}", NO_ELIGIBLE_PAYLOAD)
+        if not ph.handle_donate_result(result):
+            _ = yield ph.render_donate_failure_page(self.platform_name)
+            raise TaskIncompleteError("donation_failed")
 
 
 def process(session_id):

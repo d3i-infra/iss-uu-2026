@@ -60,6 +60,10 @@ class PropsUIPromptConsentFormTableViz:
     headers: Optional[dict[str, props.Translatable]] = None
     folded: Optional[bool] = False
     delete_option: Optional[bool] = True
+    #: Why the table is empty, shown inside it (empty_text) and donated with it
+    #: (empty_status). Set only by a flow that keeps empty tables.
+    empty_text: Optional[props.Translatable] = None
+    empty_status: Optional[str] = None
 
     def translate_data_frame(self):
         if isinstance(self.data_frame, pd.DataFrame):
@@ -85,6 +89,10 @@ class PropsUIPromptConsentFormTableViz:
             dict["headers"] = {key: value.toDict() for key, value in self.headers.items()}
         dict["folded"] = self.folded
         dict["delete_option"] = self.delete_option
+        if self.empty_text is not None:
+            dict["empty_text"] = self.empty_text.toDict()
+        if self.empty_status is not None:
+            dict["empty_status"] = self.empty_status
         return dict
 
 

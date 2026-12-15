@@ -75,13 +75,13 @@ async function submitDataAndGetResult(page: Page, donateButton: string): Promise
  * R6 seam: `de` IS a supported locale, so no normalization is involved — the
  * framework/helper chrome renders in German. The example platform's CONFIG
  * content (table title/description) only ships en + nl, so the missing `de`
- * key falls back to the default locale and the table title stays English.
+ * key falls back to the default locale (nl) and the table title is Dutch.
  * Both must be true on the same consent page.
  */
-test('supported locale de: German chrome with English config content', async ({ page }) => {
-  // Premise: de is supported (no normalization), en-fallback is the default.
+test('supported locale de: German chrome with Dutch config content', async ({ page }) => {
+  // Premise: de is supported (no normalization), nl-fallback is the default.
   expect(SUPPORTED_UI_LOCALES).toContain('de');
-  expect(DEFAULT_UI_LOCALE).toBe('en');
+  expect(DEFAULT_UI_LOCALE).toBe('nl');
 
   await bootAndUpload(page, '/?locale=de', {
     heading: 'Wählen Sie Ihre example-Datei aus',
@@ -95,11 +95,11 @@ test('supported locale de: German chrome with English config content', async ({ 
   // German chrome, third: the donate button supplied by port_helpers.
   await expect(page.getByText('Ja, für Forschung teilen', { exact: true })).toBeVisible();
 
-  // ...alongside the example config's ENGLISH table title: configs/example_config.json
+  // ...alongside the example config's DUTCH table title: configs/example_config.json
   // carries only en + nl, so the de miss resolves to the default locale.
-  await expect(page.getByText('Files in the zip')).toBeVisible();
-  // The Dutch title is the other config key — it must not leak in.
-  await expect(page.getByText('Bestanden in de zip')).toHaveCount(0);
+  await expect(page.getByText('Bestanden in de zip')).toBeVisible();
+  // The English title is the other config key — it must not leak in.
+  await expect(page.getByText('Files in the zip')).toHaveCount(0);
 });
 
 /**
@@ -153,31 +153,31 @@ test('nl full flow: Dutch chrome and content, donation completes', async ({ page
  * Regression for the live crash: an unsupported locale must be normalized to
  * the default locale, not passed through. `ro` is doubly interesting — feldspar's
  * own bundles DO carry 'ro' strings, so a locale that reaches the Translator
- * unnormalized renders a Romanian/English mix instead of clean English.
+ * unnormalized renders a Romanian mix instead of clean Dutch.
  * Assertions mirror donation.spec.ts's 'can submit data' end to end.
  */
-test('unsupported locale ro falls back to English and donates', async ({ page }) => {
+test('unsupported locale ro falls back to Dutch and donates', async ({ page }) => {
   expect(SUPPORTED_UI_LOCALES).not.toContain('ro');
-  expect(DEFAULT_UI_LOCALE).toBe('en');
+  expect(DEFAULT_UI_LOCALE).toBe('nl');
 
   await page.goto('/?locale=ro');
 
-  await expect(page.getByRole('heading', { name: 'Select your example file' }))
+  await expect(page.getByRole('heading', { name: 'Selecteer je example bestand' }))
     .toBeVisible({ timeout: BOOT_TIMEOUT });
   // feldspar's file_input bundle has a 'ro' entry; it must not be reachable.
   await expect(page.getByText('Alegeți fișier')).toHaveCount(0);
 
   const fileChooserPromise = page.waitForEvent('filechooser');
-  await page.getByText('Choose file').click();
+  await page.getByText('Kies bestand').click();
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles(path.join(__dirname, 'test.zip'));
-  await page.getByText('Continue').click();
+  await page.getByText('Verder').click();
 
-  await expect(page.getByRole('heading', { name: 'Review your data' }))
+  await expect(page.getByRole('heading', { name: 'Bekijk je gegevens' }))
     .toBeVisible({ timeout: EXTRACTION_TIMEOUT });
-  await expect(page.getByText('Files in the zip')).toBeVisible();
+  await expect(page.getByText('Bestanden in de zip')).toBeVisible();
 
-  const submittedData = await submitDataAndGetResult(page, 'Yes, share for research');
+  const submittedData = await submitDataAndGetResult(page, 'Ja, deel voor onderzoek');
 
   expect(submittedData).toEqual(expect.stringContaining('hello_world.txt'));
 });

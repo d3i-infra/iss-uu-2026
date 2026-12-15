@@ -56,7 +56,16 @@ def _tables(members: dict[str, str]):
     assert validation.get_status_code_id() == 0
     buf.seek(0)
     result = x.extraction(buf, validation)
-    return {t.id: t.data_frame for t in result.tables}, result.errors
+    # Only the tables with rows; the empty ones (kept, with a reason) are
+    # tested through _all below.
+    return {t.id: t.data_frame for t in result.tables if not t.data_frame.empty}, result.errors
+
+
+def _all(members: dict[str, str]):
+    buf = _zip(members)
+    validation = validate_zip(x.DDP_CATEGORIES, buf)
+    buf.seek(0)
+    return {t.id: t for t in x.extraction(buf, validation).tables}
 
 
 FULL = {
@@ -106,6 +115,21 @@ def test_no_posts_in_the_window_gives_no_posts_table(monkeypatch):
     tables, _ = _tables(FULL)
     assert "x_tweets" not in tables
     assert "x_account" in tables
+
+
+def test_every_table_is_kept_and_an_empty_one_says_why(monkeypatch):
+    monkeypatch.setattr(x, "WINDOW_START", "2026-12-01 00:00:00")
+    tables = _all(FULL)
+    assert list(tables) == [c.id for c in x.load_port_config(x.EXTRACTOR_REGISTRY, "x")]
+    old = tables["x_tweets"]
+    assert old.data_frame.empty
+    assert old.empty_status == "no eligible data: nothing since 1 December 2026"
+    assert old.toDict()["empty_text"]["translations"]["nl"] == "Geen gegevens sinds 1 december 2026"
+    missing = tables["x_likes"]
+    assert missing.empty_status == "no eligible data: not in the file"
+    assert missing.toDict()["empty_text"]["translations"]["nl"] == "Deze gegevens staan niet in je bestand"
+    full = tables["x_account"]
+    assert full.empty_status is None and "empty_text" not in full.toDict()
 
 
 def test_window_starts_on_1_december_2026():
@@ -196,3 +220,21 @@ def test_tweet_headers_are_not_extracted():
 def test_likes_only_export_is_accepted():
     tables, _ = _tables({"data/like.js": DOC["export/data/like.js"]})
     assert set(tables) == {"x_likes"}
+
+
+class _Donated:
+    __type__ = "PayloadResponse"
+
+    def __init__(self, ok=True):
+        self.value = {"success": ok}
+
+
+def test_no_rows_at_all_explains_and_donates_no_eligible_data():
+    flow = x.XFlow("s1")
+    steps = flow.handle_no_data()
+    page = next(steps).toDict()
+    assert "1 december 2026" in json.dumps(page)
+    assert "cancel" not in json.dumps(page["page"]["body"]), "only a Continue button"
+    donate = steps.send(None).toDict()
+    assert donate["key"] == "s1-x"
+    assert json.loads(donate["json_string"]) == {"status": "no eligible data"}

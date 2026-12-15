@@ -25,7 +25,7 @@ export const TableItems = ({ table, searchedTable, handleUndo, locale }: Props):
   const deletedLabel = deleted.toLocaleString('en', { useGrouping: true }) + ' ' + text.deleted
 
   function rowsLabel (): string {
-    if (n === 0) return text.noData
+    if (n === 0) return table.originalBody.rows.length === 0 && table.emptyText != null ? table.emptyText : text.noData
     if (searched < n) return searchLabel + ' / ' + nLabel + ' ' + text.rows
     return nLabel + ' ' + text.rows
   }

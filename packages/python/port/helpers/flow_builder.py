@@ -239,14 +239,14 @@ class FlowBuilder:
             # as "no data found" — the no-data/extraction-bug separation in
             # the no-data ADR. Raising routes it through the consent-gated
             # error flow, so the participant stays pending.)
-            if not result.tables:
+            if not any(not t.data_frame.empty for t in result.tables):
                 if result.errors:
                     raise RuntimeError(
                         f"Extraction produced no tables with errors: "
                         f"{', '.join(f'{k}×{v}' for k, v in result.errors.items())}"
                     )
                 logger.info("No data extracted for %s", self.platform_name)
-                _ = yield ph.render_no_data_page(self.platform_name)
+                yield from self.handle_no_data()
                 return
 
             break  # proceed to consent
@@ -285,6 +285,11 @@ class FlowBuilder:
             raise TaskIncompleteError("donation_failed")
 
         yield from ph.emit_log("info", f"[{self.platform_name}] Donation result: success")
+
+    def handle_no_data(self):
+        """Shown when extraction gave no rows at all. A platform may override it,
+        e.g. to donate a record that the participant had no eligible data."""
+        _ = yield ph.render_no_data_page(self.platform_name)
 
     def _prompt_retry(self):
         """Render the retry prompt and report the participant's choice.

@@ -121,6 +121,11 @@ export const TableContainer = ({ id, table, updateTable, locale }: TableContaine
           </button>
         </div>
         <div key="Table" className="w-full">
+          {table.originalBody.rows.length === 0 && table.emptyText != null && (
+            <div data-testid="empty-reason" className="my-2 p-4 bg-grey6 rounded-md border-grey4 border-[0.2rem] text-grey1 font-body text-base">
+              {table.emptyText}
+            </div>
+          )}
           <div className="">
             <Table
               show={show}

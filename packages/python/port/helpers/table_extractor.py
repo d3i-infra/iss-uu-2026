@@ -130,7 +130,12 @@ def load_port_config(
     return _build_config(raw, registry)
 
 
-def run_extraction(reader, errors: Counter, config: list[TableConfig]) -> ExtractionResult:
+def run_extraction(
+    reader,
+    errors: Counter,
+    config: list[TableConfig],
+    empty_reasons: dict[str, tuple[props.Translatable, str]] | None = None,
+) -> ExtractionResult:
     """Run a config-driven extraction and return non-empty tables.
 
     Parameters
@@ -143,6 +148,10 @@ def run_extraction(reader, errors: Counter, config: list[TableConfig]) -> Extrac
     config:
         List of ``TableConfig`` objects describing which extractors to run and
         how their output should be presented in the UI.
+    empty_reasons:
+        When given, empty tables are kept instead of dropped, each carrying the
+        text shown inside it and the status donated with it. The reason key is
+        the extractor's ``df.attrs["empty_reason"]``, else ``"missing"``.
 
     Returns
     -------
@@ -164,7 +173,13 @@ def run_extraction(reader, errors: Counter, config: list[TableConfig]) -> Extrac
         )
         tables.append(table)
 
-    return ExtractionResult(
-        tables=[t for t in tables if not t.data_frame.empty],
-        errors=errors,
-    )
+    if empty_reasons is None:
+        return ExtractionResult(
+            tables=[t for t in tables if not t.data_frame.empty],
+            errors=errors,
+        )
+    for table in tables:
+        if table.data_frame.empty:
+            reason = table.data_frame.attrs.get("empty_reason", "missing")
+            table.empty_text, table.empty_status = empty_reasons[reason]
+    return ExtractionResult(tables=tables, errors=errors)

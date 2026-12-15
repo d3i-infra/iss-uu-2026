@@ -16,6 +16,9 @@ export interface PropsUIPromptConsentFormTableViz {
   headers?: Record<string, Text>
   folded: boolean
   delete_option: boolean
+  // Why the table is empty: shown inside it, donated with it (opt-in per flow).
+  empty_text?: Text
+  empty_status?: string
 }
 
 export interface PropsUIPromptConsentFormViz {
@@ -42,6 +45,8 @@ export interface TableContext {
   headers?: Record<string, string>
   folded: boolean
   deleteOption: boolean
+  emptyText?: string
+  emptyStatus?: string
 }
 
 export type TableWithContext = TableContext & PropsUITable

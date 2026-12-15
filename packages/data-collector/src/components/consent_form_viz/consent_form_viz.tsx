@@ -47,6 +47,8 @@ export const ConsentFormViz = (props: Props): ReactElement => {
 
   function rows(data: any): PropsUITableRow[] {
     const result: PropsUITableRow[] = []
+    // An empty DataFrame serializes without columns: no rows, not one blank row.
+    if (columnCount(data) === 0) return result
     const n = rowCount(data)
     for (let row = 0; row <= n; row++) {
       const id = `${row}`
@@ -102,6 +104,8 @@ export const ConsentFormViz = (props: Props): ReactElement => {
       headers: translatedHeaders,
       folded: tableData.folded || false,
       deleteOption: tableData.delete_option,
+      emptyText: tableData.empty_text != null ? resolveText(tableData.empty_text, props.locale) : undefined,
+      emptyStatus: tableData.empty_status ?? undefined,
     }
   }
 
@@ -164,8 +168,13 @@ export const ConsentFormViz = (props: Props): ReactElement => {
   }
 
 
-  function serializeTable({ id, head, body: { rows }, deletedRowCount }: TableWithContext): any {
+  function serializeTable({ id, head, body: { rows }, originalBody, deletedRowCount, emptyStatus }: TableWithContext): any {
     const data = rows.map((row) => serializeRow(row, head))
+    // A table that arrived empty is donated with the reason; one the
+    // participant emptied is not (its deleted row count says so).
+    if (originalBody.rows.length === 0 && emptyStatus != null) {
+      return { [id]: data, "deleted row count": deletedRowCount.toString(), status: emptyStatus }
+    }
     return { [id]: data, "deleted row count": deletedRowCount.toString() }
   }
 
