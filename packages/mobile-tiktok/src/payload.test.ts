@@ -57,3 +57,21 @@ test("a row with fewer cells than columns is refused, not written as invalid JSO
   const s = new ReviewState([{ id: "tiktok_searches", columns: ["Date", "SearchTerm"], rows: [["2024-01-01 01:00:00"]] }]);
   expect(() => serializePayload(s)).toThrow("payload_row_shape");
 });
+
+test("an empty table is donated with the reason it is empty", () => {
+  const s = new ReviewState([
+    { id: "tiktok_favorite_sounds", columns: ["Date", "Link"], rows: [], empty: "no_recent" },
+    { id: "tiktok_block_list", columns: ["Date", "UserName"], rows: [], empty: "missing" },
+  ]);
+  expect(JSON.parse(serializePayload(s))).toEqual([
+    { tiktok_favorite_sounds: [], "deleted row count": "0", status: "no eligible data: nothing from the last 60 days" },
+    { tiktok_block_list: [], "deleted row count": "0", status: "no eligible data: not in the file" },
+  ]);
+});
+
+test("a table the participant emptied carries no status", () => {
+  const s = new ReviewState([{ id: "tiktok_searches", columns: ["Date", "SearchTerm"], rows: [["2024-01-01 01:00:00", "q"]] }]);
+  s.toggleSelected(0, 0);
+  s.deleteSelected(0);
+  expect(serializePayload(s)).toBe('[{"tiktok_searches":[],"deleted row count":"1"}]');
+});

@@ -5,6 +5,13 @@ export const DECLINE_PAYLOAD = '{"status": "data_submission declined"}';
 // researchers can tell such a participant from one who never donated.
 export const NO_ELIGIBLE_PAYLOAD = '{"status": "no eligible data"}';
 
+// Why a table is empty, donated with it so the researchers see the same
+// reason the participant saw (Table.empty).
+export const EMPTY_STATUS: { [reason: string]: string } = {
+  no_recent: "no eligible data: nothing from the last 60 days",
+  missing: "no eligible data: not in the file",
+};
+
 // Builds the JSON incrementally so the tables are never copied into a second
 // object graph. Output is byte-identical to JSON.stringify of the equivalent
 // structure: JSON.stringify is used for every key and cell.
@@ -33,7 +40,9 @@ export function serializePayload(state: ReviewState): string {
       }
       parts.push("}");
     }
-    parts.push('],"deleted row count":', JSON.stringify(String(t.deletedCount)), "}");
+    parts.push('],"deleted row count":', JSON.stringify(String(t.deletedCount)));
+    if (rows.length === 0 && t.table.empty) parts.push(',"status":', JSON.stringify(EMPTY_STATUS[t.table.empty]));
+    parts.push("}");
   }
   parts.push("]");
   return parts.join("");
