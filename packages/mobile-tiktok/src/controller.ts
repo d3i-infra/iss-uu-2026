@@ -2,8 +2,9 @@ import type { Host } from "./host";
 import type { Export } from "./archive";
 import { ArchiveError } from "./archive";
 import type { Extraction } from "./extract";
+import { hasEligibleData } from "./extract";
 import { ReviewState } from "./review/state";
-import { serializePayload, DECLINE_PAYLOAD } from "./payload";
+import { serializePayload, DECLINE_PAYLOAD, NO_ELIGIBLE_PAYLOAD } from "./payload";
 import type { Screens, ScreenHandlers, ErrorKind } from "./review/screens";
 
 export const EXIT = {
@@ -25,7 +26,7 @@ export interface ControllerDeps {
   yieldToUi(): Promise<void>;
 }
 
-type Phase = "intro" | "working" | "retry" | "tables" | "confirm" | "sending" | "done" | "failed" | "error" | "incomplete";
+type Phase = "intro" | "working" | "retry" | "no_eligible" | "tables" | "confirm" | "sending" | "done" | "failed" | "error" | "incomplete";
 
 export class Controller {
   handlers: ScreenHandlers;
@@ -34,6 +35,7 @@ export class Controller {
   private state: ReviewState | null = null;
   private payload: string | null = null;
   private declined = false;
+  private noEligible = false;
   private errorKind: ErrorKind = "unexpected";
   private exitCodeOnStop: [number, string] = EXIT.uploadRejected;
   private finished = false;
@@ -62,6 +64,7 @@ export class Controller {
       onDonate: () => this.donate(false),
       onDecline: () => this.donate(true),
       onRetryDonate: () => this.send(),
+      onContinueNoEligible: () => this.continueNoEligible(),
       onStop: () => this.finishIncomplete(this.exitCodeOnStop),
       onReport: () => this.report(true),
       onSkipReport: () => this.report(false),
@@ -91,7 +94,14 @@ export class Controller {
       this.d.host.log("archive_read");
       return this.d.yieldToUi().then(() => exp);
     }).then((exp) => this.d.runExtraction(exp)).then((result) => {
-      if (result.tables.length === 0) throw new Error("extract_failed");
+      // A readable export with nothing in the window is not a failure: tell
+      // the participant why there is nothing to share, no error report.
+      if (!hasEligibleData(result)) {
+        if (result.tables.length === 0 && Object.keys(result.errors).length > 0) throw new Error("extract_failed");
+        this.phase = "no_eligible";
+        this.d.screens.noEligible();
+        return;
+      }
       this.d.host.log("extracted");
       this.state = new ReviewState(result.tables);
       this.d.host.log("review_shown");
@@ -122,6 +132,14 @@ export class Controller {
     this.send();
   }
 
+  private continueNoEligible(): void {
+    if (this.phase !== "no_eligible") return;
+    this.declined = false;
+    this.noEligible = true;
+    this.payload = NO_ELIGIBLE_PAYLOAD;
+    this.send();
+  }
+
   private send(): void {
     if (this.payload === null) return;
     this.phase = "sending";
@@ -136,7 +154,7 @@ export class Controller {
         // Exit before drawing: the donation is delivered, so a throw while
         // rendering the thank-you screen must not turn it into exit 1.
         this.exit(EXIT.completed);
-        this.d.screens.done(this.declined);
+        this.d.screens.done(this.declined, this.noEligible);
       } else {
         this.d.host.log("donate_failed");
         if (this.declined) {

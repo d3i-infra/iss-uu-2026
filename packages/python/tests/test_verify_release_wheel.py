@@ -62,8 +62,8 @@ def _make_sdist(path: Path, names: list[str], prefix: str = "port-0.0.0") -> Pat
 CLEAN_REAL_PLATFORM_NAMES = [
     "port/platforms/example.py",
     "port/configs/example_config.json",
-    "port/platforms/tiktok.py",
-    "port/configs/tiktok_config.json",
+    "port/platforms/x.py",
+    "port/configs/x_config.json",
 ]
 
 
@@ -130,7 +130,7 @@ class TestCheckWheelNames:
         assert len(violations) == 2
 
     def test_checks_the_requested_platform_not_a_hardcoded_one(self):
-        violations = verifier.check_wheel_names(CLEAN_REAL_PLATFORM_NAMES, "tiktok")
+        violations = verifier.check_wheel_names(CLEAN_REAL_PLATFORM_NAMES, "x")
         assert violations == []
         violations = verifier.check_wheel_names(CLEAN_REAL_PLATFORM_NAMES, "facebook")
         assert len(violations) == 2

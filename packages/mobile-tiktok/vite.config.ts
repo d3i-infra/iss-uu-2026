@@ -30,7 +30,7 @@ export default defineConfig({
     port: 3100,
     strictPort: true,
     fs: {
-      allow: [".", path.resolve(dirname, "../python/port/configs")],
+      allow: ["."],
       // "." above covers the whole package (src, public, node_modules) for
       // the dev server; fixtures/ddp holds real, un-synthetic participant
       // exports (ADR-0041, ADR-0014) and must stay unreachable even though

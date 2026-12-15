@@ -32,8 +32,7 @@ if [ "${VITE_PLATFORM:-}" = "e2etest_multifile" ]; then
 fi
 
 # TikTok ships only as the phone-app task (packages/mobile-tiktok, built below):
-# no desktop bundle, no Pyodide. tiktok_config.json stays because the phone app
-# reads it at build time and tiktok.py stays as its parity reference (ADR-0041).
+# no desktop bundle, no Pyodide, no Python platform (ADR-0041, ADR-0042).
 if [ "${VITE_PLATFORM:-}" = "tiktok" ]; then
     echo "ERROR: TikTok has no desktop release; it ships as the mobile-tiktok task." >&2
     echo "       Run 'pnpm release' (without VITE_PLATFORM) to build it." >&2
@@ -65,8 +64,6 @@ else
         # example is the non-normative template that the e2etest platform
         # delegates to (ADR-0013); it is not a study platform of this fork.
         [ "$platform" = "example" ] && continue
-        # TikTok's config feeds the mobile-tiktok build, not a desktop bundle.
-        [ "$platform" = "tiktok" ] && continue
         platforms+=("$platform")
     done
 

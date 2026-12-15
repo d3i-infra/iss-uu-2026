@@ -1,7 +1,7 @@
 import { connectHost } from "./host";
 import type { Export } from "./archive";
 import { loadExport } from "./archive";
-import { runExtractionAsync } from "./extract";
+import { runExtractionAsync, windowStart } from "./extract";
 import { Screens } from "./review/screens";
 import { Controller } from "./controller";
 
@@ -18,7 +18,7 @@ host.ready.then((locale) => {
     host,
     screens: null as unknown as Screens,
     loadExport,
-    runExtraction: (exp: Export) => runExtractionAsync(exp, yieldToUi),
+    runExtraction: (exp: Export) => runExtractionAsync(exp, yieldToUi, windowStart(new Date())),
     sessionId: String(Date.now()),
     appVersion: __APP_VERSION__,
     userAgent: navigator.userAgent,

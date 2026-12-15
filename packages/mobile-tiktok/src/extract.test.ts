@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { runExtraction, runExtractionAsync, extractTable, extractUsername } from "./extract";
+import { runExtraction, runExtractionAsync, extractTable, extractUsername, windowStart, hasEligibleData } from "./extract";
 import { openExport } from "./archive";
 import { TABLES, label } from "./config";
 import type { Export } from "./archive";
@@ -9,7 +9,7 @@ function jsonExport(data: unknown): Export { return { kind: "json", data }; }
 function txtExport(language: "en" | "nl", files: { [k: string]: string }): Export { return { kind: "txt", language, files }; }
 function counter() { const errors: { [k: string]: number } = {}; return { errors, add: (k: string) => { errors[k] = (errors[k] || 0) + 1; } }; }
 
-test("posts from JSON combine posts, deleted posts and reposts in export order, Amsterdam time", () => {
+test("posts from JSON combine deleted posts and reposts in export order, Amsterdam time; own posts are left out", () => {
   const exp = jsonExport({
     Post: {
       Posts: { VideoList: [{ Date: "2024-11-27 07:28:28", Link: "https://a", Title: "t", Likes: 3, WhoCanView: "Everyone", Location: "x" }] },
@@ -20,16 +20,14 @@ test("posts from JSON combine posts, deleted posts and reposts in export order, 
   const t = extractTable("tiktok_posts", exp, counter());
   expect(t.columns).toEqual(["Date", "Type", "Title", "Link", "Likes", "WhoCanView"]);
   expect(t.rows).toEqual([
-    ["2024-11-27 08:28:28", "Post", "t", "https://a", "3", "Everyone"],
     ["2024-11-28 08:28:28", "Recently deleted post", "", "https://b", "", ""],
     ["2024-11-29 08:28:28", "Repost", "", "https://c", "", ""],
   ]);
 });
 
 // The TXT layouts below follow the English and Dutch exports of 2026-11 (values synthetic).
-test("posts and reposts from an English and a Dutch TXT export", () => {
+test("reposts from an English and a Dutch TXT export; own posts are left out", () => {
   const want = [
-    ["2026-10-15 10:37:49", "Post", "", "https://p/1", "1", "Everyone"],
     ["2026-11-07 10:42:13", "Repost", "", "https://r/1", "", ""],
   ];
   const en = txtExport("en", {
@@ -59,7 +57,7 @@ test("login history, block list and favorite hashtags from TXT exports", () => {
   });
   for (const exp of [en, nl]) {
     const login = extractTable("tiktok_login_history", exp, counter());
-    expect(login.rows).toEqual([["2026-05-24 22:03:05", "iPhone14,6", "iOS 18.0.1", "5g", ""]]);
+    expect(login.rows).toEqual([["2026-05-24 22:03:05"]]);
     expect(JSON.stringify(login.rows)).not.toContain("203.0.113.7");
     expect(extractTable("tiktok_block_list", exp, counter()).rows).toEqual([["2026-01-02 11:00:00", "blocked_one"]]);
     expect(extractTable("tiktok_favorite_hashtags", exp, counter()).rows).toEqual([["2026-01-02 11:00:00", "https://h/fyp"]]);
@@ -112,13 +110,13 @@ test("a non-record item is an error and an empty table", () => {
   expect(Object.keys(c.errors).length).toBe(1);
 });
 
-test("login history never carries the IP address", () => {
+test("login history carries only the date", () => {
   const exp = jsonExport({ "Your Activity": { "Login History": { LoginHistoryList: [
     { Date: "2024-01-01 00:00:00", IP: "203.0.113.7", DeviceModel: "iPhone", DeviceSystem: "iOS", NetworkType: "Wi-Fi", Carrier: "KPN" },
   ] } } });
   const t = extractTable("tiktok_login_history", exp, counter());
-  expect(t.columns).toEqual(["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"]);
-  expect(JSON.stringify(t.rows)).not.toContain("203.0.113.7");
+  expect(t.columns).toEqual(["Date"]);
+  expect(t.rows).toEqual([["2024-01-01 01:00:00"]]);
 });
 
 test("content preferences, interests and screen time come from SettingsMap wherever it sits", () => {
@@ -174,11 +172,46 @@ test("activity summary labels are informal (je/jouw): the participants are sixte
 test("post captions redact emails and the username", () => {
   const exp = jsonExport({
     "Profile And Settings": { "Profile Info": { ProfileMap: { userName: "alice" } } },
-    Post: { Posts: { VideoList: [{ Date: "2024-01-01 00:00:00", Title: "hi alice, mail a@b.io", Link: "https://x" }] } },
+    Post: { "Recently Deleted Posts": { PostList: [{ Date: "2024-01-01 00:00:00", Title: "hi alice, mail a@b.io", Link: "https://x" }] } },
   });
   const r = runExtraction(exp);
   const posts = r.tables.filter((t) => t.id === "tiktok_posts")[0];
-  expect(posts.rows).toEqual([["2024-01-01 01:00:00", "Post", "hi [user], mail [email]", "https://x", "", ""]]);
+  expect(posts.rows).toEqual([["2024-01-01 01:00:00", "Recently deleted post", "hi [user], mail [email]", "https://x", "", ""]]);
+});
+
+test("favorite sounds and followers from JSON", () => {
+  const exp = jsonExport({
+    "Likes and Favorites": { "Favorite Sounds": { FavoriteSoundList: [{ Date: "2026-10-15 08:36:03", Link: "https://s/1" }] } },
+    "Profile And Settings": { Follower: { App: 1, FansList: [{ Date: "2026-10-14 10:28:51", UserName: "fan_one" }] } },
+  });
+  expect(extractTable("tiktok_favorite_sounds", exp, counter()).rows).toEqual([["2026-10-15 10:36:03", "https://s/1"]]);
+  expect(extractTable("tiktok_followers", exp, counter()).rows).toEqual([["2026-10-14 12:28:51", "fan_one"]]);
+});
+
+test("windowStart is 60 days back, in Amsterdam time", () => {
+  expect(windowStart(new Date("2026-12-15T12:00:00Z"))).toBe("2026-10-16 14:00:00");
+  expect(windowStart(new Date("2026-07-01T00:00:00Z"))).toBe("2026-05-02 02:00:00");
+});
+
+test("with a window, dated rows before it, empty and unparsed dates go; undated tables stay", () => {
+  const exp = jsonExport({
+    "Profile And Settings": { "Profile Info": { ProfileMap: { userName: "alice" } } },
+    "Your Activity": {
+      "Watch History": { VideoList: [
+        { Date: "2026-10-01 00:00:00", Link: "old" }, { Date: "2026-11-01 00:00:00", Link: "new" },
+        { Date: "", Link: "none" }, { Date: "not a date", Link: "bad" },
+      ] },
+      Searches: { SearchList: [{ Date: "2026-01-01 00:00:00", SearchTerm: "old" }] },
+    },
+  });
+  const r = runExtraction(exp, "2026-10-15 14:00:00");
+  expect(r.tables.map((t) => t.id)).toEqual(["tiktok_username", "tiktok_watch_history"]);
+  expect(r.tables[1].rows).toEqual([["2026-11-01 01:00:00", "new"]]);
+  expect(hasEligibleData(r)).toBe(true);
+  // Only undated tables left: nothing eligible.
+  const old = runExtraction(exp, "2027-01-01 00:00:00");
+  expect(old.tables.map((t) => t.id)).toEqual(["tiktok_username"]);
+  expect(hasEligibleData(old)).toBe(false);
 });
 
 test("runExtraction drops empty tables and keeps config order", () => {

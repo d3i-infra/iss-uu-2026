@@ -9,7 +9,7 @@ type ScreenCall = { name: string; args: unknown[] };
 
 function fakeScreens() {
   const calls: ScreenCall[] = [];
-  const names = ["intro", "working", "retry", "tables", "confirm", "sending", "done", "failed", "error", "incomplete"];
+  const names = ["intro", "working", "retry", "noEligible", "tables", "confirm", "sending", "done", "failed", "error", "incomplete"];
   const raw: { [k: string]: (...a: unknown[]) => void } = {};
   for (const n of names) raw[n] = (...a: unknown[]) => calls.push({ name: n, args: a });
   return { screens: raw as unknown as ControllerDeps["screens"], raw, calls };
@@ -91,8 +91,32 @@ test("archive rejection shows retry; stop exits 4", async () => {
   expect(s.calls[s.calls.length - 1].name).toBe("incomplete");
 });
 
-test("zero tables is extract_failed; report sends category only; exit 1", async () => {
-  const { c, s, h } = make({ runExtraction: () => Promise.resolve({ tables: [], errors: {} }) });
+test("no eligible data: informative screen, continue donates the no-eligible record, exit 0", async () => {
+  const onlyUndated: Extraction = { tables: [{ id: "tiktok_username", columns: ["Username"], rows: [["u"]] }], errors: {} };
+  for (const result of [onlyUndated, { tables: [], errors: {} }]) {
+    const { c, s, h } = make({ runExtraction: () => Promise.resolve(result) });
+    c.handlers.onFile(file); await tick(); await tick();
+    expect(s.calls[s.calls.length - 1]).toEqual({ name: "noEligible", args: [] });
+    expect(h.logs).not.toContain("error_shown");
+    c.handlers.onContinueNoEligible(); await tick(); await tick();
+    expect(h.donations).toEqual([{ key: "111-tiktok", json: '{"status": "no eligible data"}' }]);
+    expect(s.calls[s.calls.length - 1]).toEqual({ name: "done", args: [false, true] });
+    expect(h.exits).toEqual([[0, "completed"]]);
+  }
+});
+
+test("continue on no eligible data retries a failed donation like any other", async () => {
+  const { c, s, h } = make({ runExtraction: () => Promise.resolve({ tables: [], errors: {} }) }, [{ ok: false, status: 500, error: "x" }]);
+  c.handlers.onFile(file); await tick(); await tick();
+  c.handlers.onContinueNoEligible(); await tick(); await tick();
+  expect(s.calls[s.calls.length - 1].name).toBe("failed");
+  c.handlers.onRetryDonate(); await tick(); await tick();
+  expect(h.donations.map((d) => d.json)).toEqual(['{"status": "no eligible data"}', '{"status": "no eligible data"}']);
+  expect(h.exits).toEqual([[0, "completed"]]);
+});
+
+test("zero tables with extraction errors is extract_failed; report sends category only; exit 1", async () => {
+  const { c, s, h } = make({ runExtraction: () => Promise.resolve({ tables: [], errors: { TypeError: 1 } }) });
   c.handlers.onFile(file); await tick(); await tick();
   expect(s.calls[s.calls.length - 1]).toEqual({ name: "error", args: ["extract_failed"] });
   c.handlers.onReport(); await tick(); await tick();

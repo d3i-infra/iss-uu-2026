@@ -21,6 +21,7 @@ export interface ScreenHandlers {
   onDonate(): void;
   onDecline(): void;
   onRetryDonate(): void;
+  onContinueNoEligible(): void;
   onStop(): void;
   onReport(): void;
   onSkipReport(): void;
@@ -254,6 +255,14 @@ export class Screens {
     const page = this.page(this.tx("error_title"), this.tx("retry_" + kind));
     this.fileInput(page, this.tx("try_again"));
     page.appendChild(button(this.tx("stop"), "stop", false, () => this.h.onStop()));
+    this.finish();
+  }
+
+  // A valid export with nothing in the window: no tables to review, but the
+  // participant can still continue, which donates the no-eligible-data record.
+  noEligible(): void {
+    const page = this.page(this.tx("no_eligible_title"), this.tx("no_eligible_body"));
+    page.appendChild(button(this.tx("continue"), "continue-no-eligible", true, () => this.h.onContinueNoEligible(), DONATE));
     this.finish();
   }
 
@@ -838,8 +847,8 @@ export class Screens {
     this.finish();
   }
 
-  done(declined = false): void {
-    this.page(this.tx("done_title"), this.tx(declined ? "declined_body" : "done_body"));
+  done(declined = false, noEligible = false): void {
+    this.page(this.tx("done_title"), this.tx(noEligible ? "no_eligible_done_body" : declined ? "declined_body" : "done_body"));
     this.finish();
   }
 

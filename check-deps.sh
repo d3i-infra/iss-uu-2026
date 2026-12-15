@@ -16,6 +16,12 @@ if [ "$1" != "release" ]; then
     exit 1
   fi
 
+  # TikTok has no desktop flow or config; `pnpm start` runs mobile-tiktok
+  # instead (scripts/start.sh, ADR-0042).
+  if [ "${VITE_PLATFORM}" = "tiktok" ]; then
+    exit 0
+  fi
+
   config="packages/python/port/configs/${VITE_PLATFORM}_config.json"
   if [ ! -f "$config" ]; then
     echo "ERROR: No config found for platform '${VITE_PLATFORM}'."

@@ -2,7 +2,6 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { openExport } from "./archive";
 import { runExtraction, extractUsername } from "./extract";
-import { PY_TABLES } from "./config";
 
 const DIR = join(__dirname, "..", "fixtures", "generated");
 
@@ -22,6 +21,19 @@ export function desktopRows(dataFrame: string): { columns: string[]; rows: strin
   return { columns, rows };
 }
 
+// The expected files are a frozen snapshot of the former desktop extractor's
+// output (ADR-0042). Where the app deliberately differs from it
+// (DDP_extraction_overview): own posts are left out, login history keeps only
+// the date.
+function appRows(id: string, t: { columns: string[]; rows: string[][] }): { columns: string[]; rows: string[][] } {
+  if (id === "tiktok_posts") return { columns: t.columns, rows: t.rows.filter((r) => r[t.columns.indexOf("Type")] !== "Post") };
+  if (id === "tiktok_login_history") {
+    const i = t.columns.indexOf("Date");
+    return { columns: ["Date"], rows: t.rows.map((r) => [r[i]]) };
+  }
+  return t;
+}
+
 const names = readdirSync(DIR).filter((f) => f.endsWith(".zip")).map((f) => f.replace(/\.zip$/, ""));
 
 // Guard against the suite passing vacuously (vitest runs happily with zero
@@ -37,9 +49,9 @@ describe.each(names)("parity: %s", (name) => {
   const bytes = new Uint8Array(readFileSync(join(DIR, name + ".zip")));
   const expected = JSON.parse(readFileSync(expectedPath, "utf8")) as Expected;
   const exp = openExport(bytes);
-  // platforms/tiktok.py is frozen (ADR-0042): compare only the tables it produces;
-  // the app-only tables are tested in extract.test.ts.
-  const pyIds = PY_TABLES.map((t) => t.id);
+  // Compare only the tables the snapshot holds; later tables are tested in
+  // extract.test.ts.
+  const pyIds = expected.tables.map((t) => t.id);
   const all = runExtraction(exp);
   const actual = { tables: all.tables.filter((t) => pyIds.indexOf(t.id) >= 0), errors: all.errors };
 
@@ -52,7 +64,7 @@ describe.each(names)("parity: %s", (name) => {
   });
 
   test.each(expected.tables.map((t) => t.id))("table %s rows equal", (id) => {
-    const want = desktopRows(expected.tables.filter((t) => t.id === id)[0].data_frame);
+    const want = appRows(id, desktopRows(expected.tables.filter((t) => t.id === id)[0].data_frame));
     const got = actual.tables.filter((t) => t.id === id)[0];
     expect(got.columns).toEqual(want.columns);
     expect(got.rows).toEqual(want.rows);

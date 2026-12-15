@@ -1,112 +1,568 @@
 {
  "tables": [
   {
-   "id": "tiktok_watch_history",
-   "title": {"en": "Watch history", "nl": "Kijkgeschiedenis"},
-   "description": {"en": "TikTok videos you have watched.", "nl": "TikTok-video's die je hebt bekeken."},
+   "id": "tiktok_username",
+   "title": {
+    "en": "Your username",
+    "nl": "Je gebruikersnaam"
+   },
+   "description": {
+    "en": "Your TikTok username.",
+    "nl": "Je TikTok-gebruikersnaam."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "Link": {"en": "Link", "nl": "URL"}
+    "Username": {
+     "en": "Username",
+     "nl": "Gebruikersnaam"
+    }
+   },
+   "extractor": "username_to_df",
+   "documentation": {
+    "summary": "The participant's TikTok username (one row).",
+    "source_file": "user_data_tiktok.json or user_data.json (Profile Info > ProfileMap)",
+    "columns": {
+     "Username": "The participant's TikTok username."
+    }
+   }
+  },
+  {
+   "id": "tiktok_activity_summary",
+   "title": {
+    "en": "Your TikTok activity summary",
+    "nl": "Samenvatting van je TikTok-activiteit"
+   },
+   "description": {
+    "en": "Summary counts of videos watched, commented on, and shared since account registration.",
+    "nl": "Overzicht van het aantal bekeken, becommentarieerde en gedeelde video's sinds registratie."
+   },
+   "headers": {
+    "Metric": {
+     "en": "Activity",
+     "nl": "Activiteit"
+    },
+    "Count": {
+     "en": "Count",
+     "nl": "Aantal"
+    }
+   },
+   "extractor": "activity_summary_to_df",
+   "documentation": {
+    "summary": "Summary counts of TikTok activity measures since account registration, such as the number of videos watched, commented on, and shared.",
+    "source_file": "user_data_tiktok.json or user_data.json",
+    "columns": {
+     "Metric": "Name of the activity metric",
+     "Count": "Total count for that metric since account registration."
+    }
+   }
+  },
+  {
+   "id": "tiktok_posts",
+   "title": {
+    "en": "Your posts and reposts",
+    "nl": "Je posts en reposts"
+   },
+   "description": {
+    "en": "Videos and stories you posted, posts you recently deleted, and videos you reposted on TikTok.",
+    "nl": "Video's en verhalen die je hebt gepost, posts die je kort geleden hebt verwijderd en video's die je hebt gerepost op TikTok."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Type": {
+     "en": "Type",
+     "nl": "Soort"
+    },
+    "Title": {
+     "en": "Caption",
+     "nl": "Bijschrift"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    },
+    "Likes": {
+     "en": "Likes",
+     "nl": "Likes"
+    },
+    "WhoCanView": {
+     "en": "Who can view",
+     "nl": "Wie kan het zien"
+    }
+   },
+   "visualizations": [
+    {
+     "title": {
+      "en": "Posts over time",
+      "nl": "Posts in de loop van de tijd"
+     },
+     "type": "area",
+     "group": {
+      "column": "Date",
+      "dateFormat": "auto",
+      "label": {
+       "en": "Date",
+       "nl": "Datum"
+      }
+     },
+     "values": [
+      {
+       "aggregate": "count",
+       "addZeroes": true,
+       "label": {
+        "en": "Number of posts",
+        "nl": "Aantal posts"
+       }
+      }
+     ]
+    }
+   ],
+   "extractor": "posts_to_df",
+   "documentation": {
+    "summary": "Each row is one post, recently deleted post, story or repost by the participant.",
+    "source_file": "user_data_tiktok.json or user_data.json (Post; Your Activity > Reposts), or Posts.txt, Recently Deleted Posts.txt and Reposts.txt",
+    "columns": {
+     "Date": "Timestamp of when the item was posted or reposted.",
+     "Type": "Post, Recently deleted post, Story or Repost.",
+     "Title": "Caption of the post, if any.",
+     "Link": "URL of the video.",
+     "Likes": "Number of likes the post received, if reported.",
+     "WhoCanView": "Visibility setting of the post, if reported."
+    }
+   }
+  },
+  {
+   "id": "tiktok_content_preferences",
+   "title": {
+    "en": "Content preferences and interests",
+    "nl": "Contentvoorkeuren en interesses"
+   },
+   "description": {
+    "en": "Your content preferences, such as keyword filters for your feeds, and the interests you selected on TikTok.",
+    "nl": "Je contentvoorkeuren, zoals trefwoordfilters voor je feeds, en de interesses die je hebt gekozen op TikTok."
+   },
+   "headers": {
+    "Category": {
+     "en": "Category",
+     "nl": "Categorie"
+    },
+    "Setting": {
+     "en": "Setting",
+     "nl": "Instelling"
+    },
+    "Value": {
+     "en": "Value",
+     "nl": "Waarde"
+    }
+   },
+   "extractor": "content_preferences_to_df",
+   "documentation": {
+    "summary": "The participant's content preferences (e.g. keyword filters for the For You and Following feeds) and the interests they selected.",
+    "source_file": "user_data_tiktok.json or user_data.json (Settings > SettingsMap)",
+    "columns": {
+     "Category": "Content preferences or Interests.",
+     "Setting": "Name of the preference, empty for an interest.",
+     "Value": "Value of the preference, or the interest itself."
+    }
+   }
+  },
+  {
+   "id": "tiktok_favorite_hashtags",
+   "title": {
+    "en": "Favorite hashtags",
+    "nl": "Favoriete hashtags"
+   },
+   "description": {
+    "en": "Hashtags you saved as favorites on TikTok.",
+    "nl": "Hashtags die je als favoriet hebt opgeslagen op TikTok."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Hashtag",
+     "nl": "Hashtag"
+    }
+   },
+   "extractor": "favorite_hashtags_to_df",
+   "documentation": {
+    "summary": "Each row is one hashtag the participant saved as a favorite.",
+    "source_file": "user_data_tiktok.json or user_data.json (Likes and Favorites > Favorite Hashtags), or Favourite Hashtags.txt",
+    "columns": {
+     "Date": "Timestamp of when the hashtag was saved.",
+     "Link": "Link to the hashtag page."
+    }
+   }
+  },
+  {
+   "id": "tiktok_screen_time",
+   "title": {
+    "en": "Screen time settings",
+    "nl": "Instellingen voor schermtijd"
+   },
+   "description": {
+    "en": "Your screen time settings on TikTok, such as a daily limit or reminders to take a break.",
+    "nl": "Je schermtijdinstellingen op TikTok, zoals een daglimiet of herinneringen om pauze te nemen."
+   },
+   "headers": {
+    "Setting": {
+     "en": "Setting",
+     "nl": "Instelling"
+    },
+    "Value": {
+     "en": "Value",
+     "nl": "Waarde"
+    }
+   },
+   "extractor": "screen_time_to_df",
+   "documentation": {
+    "summary": "The participant's screen time settings, such as a daily screen time limit or screen time breaks.",
+    "source_file": "user_data_tiktok.json or user_data.json (Settings > SettingsMap > ScreenTime)",
+    "columns": {
+     "Setting": "Name of the screen time setting.",
+     "Value": "Value of the setting."
+    }
+   }
+  },
+  {
+   "id": "tiktok_block_list",
+   "title": {
+    "en": "Accounts you blocked",
+    "nl": "Accounts die je hebt geblokkeerd"
+   },
+   "description": {
+    "en": "Accounts you have blocked on TikTok.",
+    "nl": "Accounts die je hebt geblokkeerd op TikTok."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "UserName": {
+     "en": "Username",
+     "nl": "Gebruikersnaam"
+    }
+   },
+   "extractor": "block_list_to_df",
+   "documentation": {
+    "summary": "Each row is one account the participant blocked on TikTok.",
+    "source_file": "user_data_tiktok.json or user_data.json (Profile And Settings > Block List), or Block List.txt",
+    "columns": {
+     "Date": "Timestamp of when the account was blocked.",
+     "UserName": "Username of the blocked account."
+    }
+   }
+  },
+  {
+   "id": "tiktok_login_history",
+   "title": {
+    "en": "Activity sessions",
+    "nl": "Activiteitssessies"
+   },
+   "description": {
+    "en": "The moments you logged in to TikTok and the device you used. IP addresses are left out.",
+    "nl": "De momenten waarop je bent ingelogd op TikTok en het apparaat dat je gebruikte. IP-adressen worden weggelaten."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "DeviceModel": {
+     "en": "Device",
+     "nl": "Apparaat"
+    },
+    "DeviceSystem": {
+     "en": "System",
+     "nl": "Systeem"
+    },
+    "NetworkType": {
+     "en": "Network",
+     "nl": "Netwerk"
+    },
+    "Carrier": {
+     "en": "Carrier",
+     "nl": "Provider"
+    }
+   },
+   "visualizations": [
+    {
+     "title": {
+      "en": "Sessions over time",
+      "nl": "Sessies in de loop van de tijd"
+     },
+     "type": "area",
+     "group": {
+      "column": "Date",
+      "dateFormat": "auto",
+      "label": {
+       "en": "Date",
+       "nl": "Datum"
+      }
+     },
+     "values": [
+      {
+       "aggregate": "count",
+       "addZeroes": true,
+       "label": {
+        "en": "Number of sessions",
+        "nl": "Aantal sessies"
+       }
+      }
+     ]
+    }
+   ],
+   "extractor": "login_history_to_df",
+   "documentation": {
+    "summary": "Each row is one login (activity session) of the participant. IP addresses are removed.",
+    "source_file": "user_data_tiktok.json or user_data.json (Your Activity > Login History), or Login History.txt",
+    "columns": {
+     "Date": "Timestamp of the login.",
+     "DeviceModel": "Device model used.",
+     "DeviceSystem": "Operating system of the device.",
+     "NetworkType": "Network type (e.g. Wi-Fi, 4G).",
+     "Carrier": "Mobile carrier, if any."
+    }
+   }
+  },
+  {
+   "id": "tiktok_watch_history",
+   "title": {
+    "en": "Watch history",
+    "nl": "Kijkgeschiedenis"
+   },
+   "description": {
+    "en": "TikTok videos you have watched.",
+    "nl": "TikTok-video's die je hebt bekeken."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    }
    },
    "extractor": "watch_history_to_df",
    "visualizations": [
     {
-     "title": {"en": "Videos watched over time", "nl": "Bekeken video's in de loop van de tijd"},
+     "title": {
+      "en": "Videos watched over time",
+      "nl": "Bekeken video's in de loop van de tijd"
+     },
      "type": "area",
-     "group": {"column": "Date", "dateFormat": "auto", "label": {"en": "Date", "nl": "Datum"}},
-     "values": [{"aggregate": "count", "addZeroes": true, "label": {"en": "Number of videos", "nl": "Aantal video's"}}]
+     "group": {
+      "column": "Date",
+      "dateFormat": "auto",
+      "label": {
+       "en": "Date",
+       "nl": "Datum"
+      }
+     },
+     "values": [
+      {
+       "aggregate": "count",
+       "addZeroes": true,
+       "label": {
+        "en": "Number of videos",
+        "nl": "Aantal video's"
+       }
+      }
+     ]
     }
    ],
    "documentation": {
     "summary": "Each row is one TikTok video the participant watched.",
     "source_file": "user_data_tiktok.json (Your Activity > Watch History), or Watch History.txt / Kijkgeschiedenis.txt",
-    "columns": {"Date": "Timestamp of when the video was watched.", "Link": "URL of the watched TikTok video."}
+    "columns": {
+     "Date": "Timestamp of when the video was watched.",
+     "Link": "URL of the watched TikTok video."
+    }
    }
   },
   {
    "id": "tiktok_favorite_videos",
-   "title": {"en": "Favorite videos", "nl": "Favoriete video's"},
-   "description": {"en": "Videos you have marked as favorites on TikTok.", "nl": "Video's die je als favoriet hebt gemarkeerd op TikTok."},
+   "title": {
+    "en": "Favorite videos",
+    "nl": "Favoriete video's"
+   },
+   "description": {
+    "en": "Videos you have marked as favorites on TikTok.",
+    "nl": "Video's die je als favoriet hebt gemarkeerd op TikTok."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "Link": {"en": "Link", "nl": "URL"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    }
    },
    "extractor": "favorite_videos_to_df",
    "documentation": {
     "summary": "Each row is one TikTok video the participant marked as a favorite.",
     "source_file": "user_data_tiktok.json (Likes and Favorites > Favorite Videos), or Favourite Videos.txt / Favoriete video's.txt",
-    "columns": {"Date": "Timestamp of when the video was marked as favorite.", "Link": "URL of the favorited TikTok video."}
+    "columns": {
+     "Date": "Timestamp of when the video was marked as favorite.",
+     "Link": "URL of the favorited TikTok video."
+    }
    }
   },
   {
    "id": "tiktok_following",
-   "title": {"en": "Accounts you follow", "nl": "Accounts die je volgt"},
-   "description": {"en": "Accounts you follow on TikTok.", "nl": "Accounts die je volgt op TikTok."},
+   "title": {
+    "en": "Accounts you follow",
+    "nl": "Accounts die je volgt"
+   },
+   "description": {
+    "en": "Accounts you follow on TikTok.",
+    "nl": "Accounts die je volgt op TikTok."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "UserName": {"en": "Username", "nl": "Gebruikersnaam"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "UserName": {
+     "en": "Username",
+     "nl": "Gebruikersnaam"
+    }
    },
    "extractor": "following_to_df",
    "documentation": {
     "summary": "Each row is one account the participant follows on TikTok.",
     "source_file": "user_data_tiktok.json (Profile And Settings > Following), or Following.txt / Volgend.txt",
-    "columns": {"Date": "Timestamp of when the participant started following this account.", "UserName": "Username of the followed account."}
+    "columns": {
+     "Date": "Timestamp of when the participant started following this account.",
+     "UserName": "Username of the followed account."
+    }
    }
   },
   {
    "id": "tiktok_hashtags",
-   "title": {"en": "Hashtags", "nl": "Hashtags"},
-   "description": {"en": "Hashtags associated with your TikTok activity.", "nl": "Hashtags die horen bij je activiteit op TikTok."},
+   "title": {
+    "en": "Hashtags",
+    "nl": "Hashtags"
+   },
+   "description": {
+    "en": "Hashtags associated with your TikTok activity.",
+    "nl": "Hashtags die horen bij je activiteit op TikTok."
+   },
    "headers": {
-    "HashtagName": {"en": "Hashtag", "nl": "Hashtag"},
-    "HashtagLink": {"en": "Link", "nl": "URL"}
+    "HashtagName": {
+     "en": "Hashtag",
+     "nl": "Hashtag"
+    },
+    "HashtagLink": {
+     "en": "Link",
+     "nl": "URL"
+    }
    },
    "extractor": "hashtags_to_df",
    "documentation": {
     "summary": "Each row is one hashtag associated with the participant's TikTok activity.",
     "source_file": "user_data_tiktok.json (Your Activity > Hashtag), or Hashtag.txt",
-    "columns": {"HashtagName": "Name of the hashtag.", "HashtagLink": "URL link to the hashtag on TikTok."}
+    "columns": {
+     "HashtagName": "Name of the hashtag.",
+     "HashtagLink": "URL link to the hashtag on TikTok."
+    }
    }
   },
   {
    "id": "tiktok_like_list",
-   "title": {"en": "Videos you liked", "nl": "Video's die je leuk vond"},
-   "description": {"en": "Videos you have liked on TikTok.", "nl": "Video's die je leuk hebt gevonden op TikTok."},
+   "title": {
+    "en": "Videos you liked",
+    "nl": "Video's die je leuk vond"
+   },
+   "description": {
+    "en": "Videos you have liked on TikTok.",
+    "nl": "Video's die je leuk hebt gevonden op TikTok."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "Link": {"en": "Link", "nl": "URL"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    }
    },
    "extractor": "like_list_to_df",
    "documentation": {
     "summary": "Each row is one TikTok video the participant liked.",
     "source_file": "user_data_tiktok.json (Likes and Favorites > Like List), or Like List.txt / Likelijst.txt",
-    "columns": {"Date": "Timestamp of when the video was liked.", "Link": "URL of the liked TikTok video."}
+    "columns": {
+     "Date": "Timestamp of when the video was liked.",
+     "Link": "URL of the liked TikTok video."
+    }
    }
   },
   {
    "id": "tiktok_searches",
-   "title": {"en": "Search history", "nl": "Zoekgeschiedenis"},
-   "description": {"en": "Search terms you have used on TikTok.", "nl": "Zoektermen die je op TikTok hebt gebruikt."},
+   "title": {
+    "en": "Search history",
+    "nl": "Zoekgeschiedenis"
+   },
+   "description": {
+    "en": "Search terms you have used on TikTok.",
+    "nl": "Zoektermen die je op TikTok hebt gebruikt."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "SearchTerm": {"en": "Search term", "nl": "Zoekterm"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "SearchTerm": {
+     "en": "Search term",
+     "nl": "Zoekterm"
+    }
    },
    "extractor": "searches_to_df",
    "documentation": {
     "summary": "Each row is one search the participant performed on TikTok. Email addresses and the participant's own username are redacted.",
     "source_file": "user_data_tiktok.json (Your Activity > Searches), or Searches.txt / Zoekopdrachten.txt",
-    "columns": {"Date": "Timestamp of when the search was performed.", "SearchTerm": "The search term entered by the participant."}
+    "columns": {
+     "Date": "Timestamp of when the search was performed.",
+     "SearchTerm": "The search term entered by the participant."
+    }
    }
   },
   {
    "id": "tiktok_share_history",
-   "title": {"en": "Share history", "nl": "Gedeelde content"},
-   "description": {"en": "Content you have shared on TikTok: when, what and how.", "nl": "Content die je op TikTok hebt gedeeld: wanneer, wat en hoe."},
+   "title": {
+    "en": "Share history",
+    "nl": "Gedeelde content"
+   },
+   "description": {
+    "en": "Content you have shared on TikTok: when, what and how.",
+    "nl": "Content die je op TikTok hebt gedeeld: wanneer, wat en hoe."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "SharedContent": {"en": "Shared content", "nl": "Gedeelde content"},
-    "Link": {"en": "Link", "nl": "URL"},
-    "Method": {"en": "Method", "nl": "Methode"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "SharedContent": {
+     "en": "Shared content",
+     "nl": "Gedeelde content"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    },
+    "Method": {
+     "en": "Method",
+     "nl": "Methode"
+    }
    },
    "extractor": "share_history_to_df",
    "documentation": {
@@ -122,13 +578,31 @@
   },
   {
    "id": "tiktok_comments",
-   "title": {"en": "Your comments", "nl": "Je reacties"},
-   "description": {"en": "Comments you have left on TikTok videos.", "nl": "Reacties die je hebt achtergelaten op TikTok-video's."},
+   "title": {
+    "en": "Your comments",
+    "nl": "Je reacties"
+   },
+   "description": {
+    "en": "Comments you have left on TikTok videos.",
+    "nl": "Reacties die je hebt achtergelaten op TikTok-video's."
+   },
    "headers": {
-    "Date": {"en": "Date", "nl": "Datum en tijd"},
-    "Comment": {"en": "Comment", "nl": "Reactie"},
-    "Photo": {"en": "Photo", "nl": "Foto"},
-    "Url": {"en": "Video", "nl": "Video"}
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Comment": {
+     "en": "Comment",
+     "nl": "Reactie"
+    },
+    "Photo": {
+     "en": "Photo",
+     "nl": "Foto"
+    },
+    "Url": {
+     "en": "Video",
+     "nl": "Video"
+    }
    },
    "extractor": "comments_to_df",
    "documentation": {
@@ -139,6 +613,66 @@
      "Comment": "Text of the comment.",
      "Photo": "Photo associated with the comment, if any.",
      "Url": "URL of the video the comment was posted on."
+    }
+   }
+  },
+  {
+   "id": "tiktok_favorite_sounds",
+   "title": {
+    "en": "Favorite sounds",
+    "nl": "Favoriete geluiden"
+   },
+   "description": {
+    "en": "Sounds you have marked as favorites on TikTok.",
+    "nl": "Geluiden die je als favoriet hebt gemarkeerd op TikTok."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "Link": {
+     "en": "Link",
+     "nl": "URL"
+    }
+   },
+   "extractor": "favorite_sounds_to_df",
+   "documentation": {
+    "summary": "Each row is one TikTok sound the participant marked as a favorite.",
+    "source_file": "user_data_tiktok.json (Likes and Favorites > Favorite Sounds), or Favorite Sounds.txt / Favoriete sounds.txt (TXT names unverified)",
+    "columns": {
+     "Date": "Timestamp of when the sound was marked as favorite.",
+     "Link": "URL of the favorited sound."
+    }
+   }
+  },
+  {
+   "id": "tiktok_followers",
+   "title": {
+    "en": "Accounts that follow you",
+    "nl": "Accounts die jou volgen"
+   },
+   "description": {
+    "en": "Accounts that follow you on TikTok.",
+    "nl": "Accounts die jou volgen op TikTok."
+   },
+   "headers": {
+    "Date": {
+     "en": "Date",
+     "nl": "Datum en tijd"
+    },
+    "UserName": {
+     "en": "Username",
+     "nl": "Gebruikersnaam"
+    }
+   },
+   "extractor": "follower_to_df",
+   "documentation": {
+    "summary": "Each row is one account that follows the participant on TikTok.",
+    "source_file": "user_data_tiktok.json (Profile And Settings > Follower), or Follower.txt / Volger.txt (TXT names unverified)",
+    "columns": {
+     "Date": "Timestamp of when this account started following the participant.",
+     "UserName": "Username of the follower."
     }
    }
   }

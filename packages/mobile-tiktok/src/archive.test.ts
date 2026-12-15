@@ -123,8 +123,6 @@ test("loadExport reads a real File through FileReader", async () => {
   expect(e).toEqual({ kind: "json", data: { ok: true } });
 });
 
-// Mirrors DDP_CATEGORIES in packages/python/port/platforms/tiktok.py and the sets in
-// packages/python/tests/test_tiktok_validation.py, kept in sync by hand.
 test("TXT_FILES lists every file the extractors read, in both languages", () => {
   expect(TXT_FILES.en).toEqual([
     "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
@@ -132,6 +130,7 @@ test("TXT_FILES lists every file the extractors read, in both languages", () => 
     "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
     "Watch History.txt", "Favourite Videos.txt", "Favorite Videos.txt", "Following.txt", "Hashtag.txt",
     "Like List.txt", "Searches.txt", "Share History.txt", "Comments.txt",
+    "Favorite Sounds.txt", "Follower.txt",
   ]);
   expect(TXT_FILES.nl).toEqual([
     "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
@@ -139,6 +138,7 @@ test("TXT_FILES lists every file the extractors read, in both languages", () => 
     "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
     "Kijkgeschiedenis.txt", "Favoriete video's.txt", "Volgend.txt", "Hashtag.txt",
     "Likelijst.txt", "Zoekopdrachten.txt", "Geschiedenis delen.txt", "Reacties.txt",
+    "Favoriete sounds.txt", "Volger.txt",
   ]);
 });
 

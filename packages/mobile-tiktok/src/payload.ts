@@ -1,6 +1,9 @@
 import type { ReviewState } from "./review/state";
 
 export const DECLINE_PAYLOAD = '{"status": "data_submission declined"}';
+// Donated when a valid export holds nothing from the last 60 days, so the
+// researchers can tell such a participant from one who never donated.
+export const NO_ELIGIBLE_PAYLOAD = '{"status": "no eligible data"}';
 
 // Builds the JSON incrementally so the tables are never copied into a second
 // object graph. Output is byte-identical to JSON.stringify of the equivalent

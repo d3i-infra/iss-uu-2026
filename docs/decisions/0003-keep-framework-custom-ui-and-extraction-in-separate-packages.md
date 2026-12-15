@@ -24,7 +24,7 @@ The repo is a pnpm-workspace monorepo whose packages are kept separate by role a
 
 - Place new code by package role: framework → `feldspar` (rarely; see the alignment rule), custom UI → `data-collector`, extraction/validation → `packages/python` (the `port` distribution), the phone-only TikTok app → `packages/mobile-tiktok`.
 - Wire JS package dependencies through the pnpm workspace; deliver the Python package as the Poetry `port` wheel copied into `data-collector/public`. Don't collapse the boundaries to take a shortcut.
-- `packages/mobile-tiktok` is a separate runtime, not a consumer of the other three: it imports nothing from them at runtime and reads only `packages/python/port/configs/tiktok_config.json` at build time, so its own record (the mobile-tiktok flow-rules record) governs its internals.
+- `packages/mobile-tiktok` is a separate runtime, not a consumer of the other three: it imports nothing from them at runtime or at build time (its table config is its own `src/tables.json`), so its own record (the mobile-tiktok flow-rules record) governs its internals.
 
 ## Why
 

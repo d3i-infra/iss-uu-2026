@@ -22,7 +22,14 @@ async function waitForExit(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as unknown as { __host: HostState }).__host.exits.length > 0);
 }
 
+// The app keeps only the last 60 days of TikTok data, counted from today.
+// Pinning today keeps the synthetic fixtures' fixed dates in or out of that
+// window for good: from 2026-05-01 it starts 2026-03-02, which keeps the 2026
+// rows and drops the 2025 and 2024 ones.
+const TODAY = new Date("2026-05-01T00:00:00Z");
+
 async function open(page: Page, query = ""): Promise<FrameLocator> {
+  await page.clock.setFixedTime(TODAY);
   await page.goto("/fake-host.html" + query);
   const app = page.frameLocator("#app");
   await expect(page.locator("#state")).toHaveText("initialized");
@@ -108,7 +115,7 @@ test("search, select all, Delete and Undo", async ({ page }) => {
   // that the debounced query has landed. Ticking select-all before it does
   // would be thrown away by it: a new search clears the selection on purpose.
   await app.locator("input[type=search]").fill("2026-10-25");
-  await expect(app.locator("[data-role=summary]")).toContainText("2 / 6 rows");
+  await expect(app.locator("[data-role=summary]")).toContainText("2 / 4 rows");
   // The header tick box covers exactly the search result, and nothing else.
   await app.locator("thead .mt-box").click();
   await expect(app.locator("[data-action=remove-selected]")).toHaveText("Delete 2");
@@ -121,7 +128,7 @@ test("search, select all, Delete and Undo", async ({ page }) => {
   await expect(app.locator("[data-action=undo]")).toHaveCount(0);
   await app.locator("[data-action=next-table]").click();
   await app.locator("[data-action=undo]").click();
-  await expect(app.locator("[data-role=summary]")).toContainText("2 / 6 rows");
+  await expect(app.locator("[data-role=summary]")).toContainText("2 / 4 rows");
   // Clearing the search brings every row back on screen.
   await app.locator("input[type=search]").fill("");
   await expect(app.locator(".mt-row")).toHaveCount(before);
@@ -139,14 +146,14 @@ test("the activity-sessions figure is shown and follows a deletion", async ({ pa
   const barsBefore = await figure.locator("rect.mt-bar").count();
   expect(barsBefore).toBeGreaterThan(0);
   await app.locator("input[type=search]").fill("2026-10-25");
-  await expect(app.locator("[data-role=summary]")).toContainText("2 / 6 rows");
+  await expect(app.locator("[data-role=summary]")).toContainText("2 / 4 rows");
   await app.locator("thead .mt-box").click();
   await app.locator("[data-action=remove-selected]").click();
   await app.locator("input[type=search]").fill("");
-  // No search active after the deletion: activity sessions has five columns, and
-  // updateSummary (screens.ts) prints "{kept} rows" plain, not "x / y", once
-  // ts.matches is null again, so this is not the "2 / 6 rows" phrasing above.
-  await expect(app.locator("[data-role=summary]")).toContainText("5 columns, 4 rows");
+  // No search active after the deletion: activity sessions has one column (the
+  // date), and updateSummary (screens.ts) prints "{kept} rows" plain, not
+  // "x / y", once ts.matches is null again.
+  await expect(app.locator("[data-role=summary]")).toContainText("1 columns, 2 rows");
   await expect(figure).toBeVisible();
 });
 
@@ -174,19 +181,20 @@ test("not a TikTok zip offers retry, stop exits 4", async ({ page }) => {
   expect(h.donations).toHaveLength(0);
 });
 
-test("sparse export with no tables reports without data", async ({ page }) => {
+test("a valid export with no eligible data explains why; continue donates the no-eligible record, exit 0", async ({ page }) => {
   const app = await open(page);
   await pick(page, app, "json_sparse.zip");
-  await expect(app.locator("[data-action=report]")).toBeVisible();
-  await app.locator("[data-action=report]").click();
-  await expect(app.locator("h1")).toHaveText("Task not completed");
+  await expect(app.locator("h1")).toHaveText("No recent TikTok data");
+  await expect(app.locator("p").first()).toContainText("last two months");
+  // Continue is the only way on: no report, no other file, no stop.
+  await expect(app.locator("button")).toHaveCount(1);
+  await expect(app.locator("input[type=file]")).toHaveCount(0);
+  await app.locator("[data-action=continue-no-eligible]").click();
+  await expect(app.locator("h1")).toHaveText("Thank you");
   await waitForExit(page);
   const h = await hostState(page);
-  expect(h.donations[0].key).toBe("error-report");
-  const report = JSON.parse(h.donations[0].json_string);
-  expect(Object.keys(report).sort()).toEqual(["appVersion", "category", "platform", "timestamp", "userAgent"]);
-  expect(report.category).toBe("extract_failed");
-  expect(h.exits).toEqual([{ code: 1, info: "error" }]);
+  expect(h.donations).toEqual([{ key: expect.stringMatching(/-tiktok$/), json_string: '{"status": "no eligible data"}' }]);
+  expect(h.exits).toEqual([{ code: 0, info: "completed" }]);
 });
 
 test("donation failure: retry then stop exits 3", async ({ page }) => {

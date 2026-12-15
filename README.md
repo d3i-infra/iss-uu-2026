@@ -10,7 +10,7 @@ Participants run it on [Next](https://eyra.co/).
 **Try it out:** https://d3i-infra.github.io/iss-uu-2026/
 
 **Develop:** `pnpm install`, `cd packages/python && poetry install`, then
-`VITE_PLATFORM=x pnpm start` or `pnpm --filter @eyra/mobile-tiktok dev`.
+`VITE_PLATFORM=x pnpm start` or `VITE_PLATFORM=tiktok pnpm start` (starts the mobile-tiktok app).
 Test with `pnpm test`; build release zips with `pnpm release`.
 
 Forked from [algosoc-2026](https://github.com/d3i-infra/algosoc-2026)

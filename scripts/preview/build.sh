@@ -19,9 +19,8 @@ for config_file in "$CONFIGS_DIR"/*_config.json; do
   platform="${basename%_config.json}"
   # Test-only platforms (Playwright fault injection, multi-file suite) and the
   # non-normative example ship a tracked config but are not study platforms.
-  # TikTok runs only as the mobile-tiktok task (built below), never on desktop.
   case "$platform" in
-    e2etest|e2etest_multifile|example|tiktok) continue ;;
+    e2etest|e2etest_multifile|example) continue ;;
   esac
   platforms+=("$platform")
 done

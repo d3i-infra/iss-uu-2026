@@ -3,7 +3,7 @@ import { TABLES } from "./config";
 import { get, getFirst, itemGet, isRecord, cellText } from "./lookup";
 import type { Key } from "./lookup";
 import { parseTikTokTxt, parseTxtRecords } from "./txt";
-import { utcTimestampToDatetimeString } from "./timestamps";
+import { utcTimestampToDatetimeString, amsterdamOffsetMinutes } from "./timestamps";
 import { redactText } from "./redact";
 
 export interface Table { id: string; columns: string[]; rows: string[][] }
@@ -272,6 +272,8 @@ const extractors: { [name: string]: Extractor } = {
     }) };
   },
 
+  // The participant's own posts (Post > Posts) are left out of the study
+  // (DDP_extraction_overview); deleted posts, stories and reposts stay.
   posts_to_df(src, errors) {
     const columns = ["Date", "Type", "Title", "Link", "Likes", "WhoCanView"];
     return { columns, rows: rowsOf(errors, () => {
@@ -280,7 +282,6 @@ const extractors: { [name: string]: Extractor } = {
         const data = src.data;
         const postRoot = get(data, ["Post", "Posts"]);
         if (isRecord(postRoot)) {
-          sections.push(["Post", postRoot["Posts"]]);
           sections.push(["Recently deleted post", postRoot["Recently Deleted Posts"]]);
           sections.push(["Story", getFirst(postRoot, ["Story"], ["Stories"])]);
         }
@@ -288,7 +289,6 @@ const extractors: { [name: string]: Extractor } = {
         if (absent(reposts)) reposts = findKey(data, "RepostList");
         sections.push(["Repost", reposts]);
       } else {
-        sections.push(["Post", txtRecords(src, ["Berichten.txt"], ["Posts.txt"])]);
         sections.push(["Recently deleted post", txtRecords(src, ["Onlangs verwijderde berichten.txt"], ["Recently Deleted Posts.txt"])]);
         sections.push(["Repost", txtRecords(src, ["Herplaatsingen.txt"], ["Reposts.txt"])]);
       }
@@ -354,9 +354,9 @@ const extractors: { [name: string]: Extractor } = {
     return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors), pyCell(itemGet(item, "UserName", "User Name", "Username", "Gebruikersnaam"))])) };
   },
 
-  // The IP field is never read (additional_data_info.docx).
+  // Only the date is read (DDP_extraction_overview); never the IP or the device.
   login_history_to_df(src, errors) {
-    const columns = ["Date", "DeviceModel", "DeviceSystem", "NetworkType", "Carrier"];
+    const columns = ["Date"];
     let items: unknown;
     if (src.kind === "json") {
       items = getFirst(src.data, [ACTIVITY, "Login History", "LoginHistoryList"]);
@@ -364,13 +364,7 @@ const extractors: { [name: string]: Extractor } = {
     } else items = txtRecords(src, ["Inloggeschiedenis.txt"], ["Login History.txt"]);
     const list = listItems(items);
     if (!list || list.length === 0) return { columns, rows: [] };
-    return { columns, rows: rowsOf(errors, () => list.map((item) => [
-      itemDate(item, errors),
-      pyCell(itemGet(item, "DeviceModel", "Device Model", "Apparaatmodel")),
-      pyCell(itemGet(item, "DeviceSystem", "Device System", "Apparaatsysteem")),
-      pyCell(itemGet(item, "NetworkType", "Network Type", "Netwerktype")),
-      pyCell(itemGet(item, "Carrier", "Provider")),
-    ])) };
+    return { columns, rows: rowsOf(errors, () => list.map((item) => [itemDate(item, errors)])) };
   },
 
   // The tables below come from documentation_tiktok.txt and exist only in this
@@ -393,6 +387,21 @@ const extractors: { [name: string]: Extractor } = {
     return sectionTable(src, errors, ["Date", "UserName"],
       [[["Profile And Settings", "Profile"], "Following"]], null,
       ["Volgend.txt"], ["Following.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "UserName", "Username", "Gebruikersnaam"))]);
+  },
+
+  // TXT file names unverified: no TXT export with these sections yet.
+  favorite_sounds_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "Link"],
+      [[FAVORITES, "Favorite Sounds", "FavoriteSoundList"]], "FavoriteSoundList",
+      ["Favoriete sounds.txt"], ["Favorite Sounds.txt"],
+      (item) => [itemDate(item, errors), pyCell(itemGet(item, "Link"))]);
+  },
+
+  follower_to_df(src, errors) {
+    return sectionTable(src, errors, ["Date", "UserName"],
+      [[["Profile And Settings", "Profile"], "Follower", "FansList"]], "FansList",
+      ["Volger.txt"], ["Follower.txt"],
       (item) => [itemDate(item, errors), pyCell(itemGet(item, "UserName", "Username", "Gebruikersnaam"))]);
   },
 
@@ -470,16 +479,42 @@ export function extractTable(id: string, exp: Export, errors: Counter): Table {
   return { id, columns: out.columns, rows: out.rows };
 }
 
-interface Run { errors: Counter; username: string | null; tables: Table[] }
+// Only TikTok data from the last 60 days is eligible (DDP_extraction_overview).
+export const WINDOW_DAYS = 60;
+const DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
-function beginRun(exp: Export): Run {
-  return { errors: makeCounter(), username: extractUsername(exp), tables: [] };
+function pad(n: number): string { return n < 10 ? "0" + n : String(n); }
+
+// The start of the window, in the Amsterdam "YYYY-MM-DD HH:MM:SS" form the
+// Date cells use, so a cell is in the window when it sorts at or after it.
+export function windowStart(now: Date, days: number = WINDOW_DAYS): string {
+  const d = new Date(now.getTime() - days * 86400000);
+  const local = new Date(d.getTime() + amsterdamOffsetMinutes(d.getTime()) * 60000);
+  return local.getUTCFullYear() + "-" + pad(local.getUTCMonth() + 1) + "-" + pad(local.getUTCDate()) + " " +
+    pad(local.getUTCHours()) + ":" + pad(local.getUTCMinutes()) + ":" + pad(local.getUTCSeconds());
+}
+
+// A package is worth showing only when some dated table kept a row: undated
+// tables (username, settings) alone say nothing about recent use.
+export function hasEligibleData(ex: Extraction): boolean {
+  return ex.tables.some((t) => t.columns.indexOf("Date") >= 0 && t.rows.length > 0);
+}
+
+// since null: no window (the parity fixtures predate it).
+interface Run { errors: Counter; username: string | null; tables: Table[]; since: string | null }
+
+function beginRun(exp: Export, since: string | null): Run {
+  return { errors: makeCounter(), username: extractUsername(exp), tables: [], since };
 }
 
 // One table's work. The synchronous and the yielding driver below share it so
 // the two can never extract different things.
 function runStep(run: Run, exp: Export, id: string): void {
   const t = extractTable(id, exp, run.errors);
+  const dateIdx = t.columns.indexOf("Date");
+  const since = run.since;
+  // An empty or unparsed date cannot be shown to be recent, so it goes too.
+  if (since !== null && dateIdx >= 0) t.rows = t.rows.filter((r) => DATETIME.test(r[dateIdx]) && r[dateIdx] >= since);
   if (t.rows.length === 0) return;
   const redactIdx = t.columns.map((c, i) => (REDACTED_COLUMNS.indexOf(c) >= 0 ? i : -1)).filter((i) => i >= 0);
   if (redactIdx.length) {
@@ -492,8 +527,8 @@ function endRun(run: Run): Extraction {
   return { tables: run.tables, errors: run.errors.errors };
 }
 
-export function runExtraction(exp: Export): Extraction {
-  const run = beginRun(exp);
+export function runExtraction(exp: Export, since: string | null = null): Extraction {
+  const run = beginRun(exp, since);
   for (const cfg of TABLES) runStep(run, exp, cfg.id);
   return endRun(run);
 }
@@ -501,8 +536,8 @@ export function runExtraction(exp: Export): Extraction {
 // The same extraction, handing control back to the browser between tables so a
 // large export cannot hold the main thread long enough for iOS to reload the
 // page. Yields TABLES.length - 1 times: never after the last table.
-export function runExtractionAsync(exp: Export, yieldToUi: () => Promise<void>): Promise<Extraction> {
-  const run = beginRun(exp);
+export function runExtractionAsync(exp: Export, yieldToUi: () => Promise<void>, since: string | null = null): Promise<Extraction> {
+  const run = beginRun(exp, since);
   let i = 0;
   function step(): Promise<Extraction> {
     if (i >= TABLES.length) return Promise.resolve(endRun(run));

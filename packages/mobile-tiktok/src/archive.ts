@@ -21,8 +21,7 @@ export const MAX_MEMBER_BYTES = 100 * 1024 * 1024;
 const JSON_FILES = ["user_data_tiktok.json", "user_data.json"];
 
 // Basenames the extractors read, per language. Order does not matter.
-// Profile files carry the username for redaction. Mirrors the filenames in
-// packages/python/port/platforms/tiktok.py per extractor.
+// Profile files carry the username for redaction.
 export const TXT_FILES: { nl: string[]; en: string[] } = {
   nl: [
     "Samenvatting van activiteit.txt", "Profielinformatie.txt", "Instellingen.txt",
@@ -30,6 +29,7 @@ export const TXT_FILES: { nl: string[]; en: string[] } = {
     "Favoriete hashtags.txt", "Blokkeringslijst.txt", "Inloggeschiedenis.txt",
     "Kijkgeschiedenis.txt", "Favoriete video's.txt", "Volgend.txt", "Hashtag.txt",
     "Likelijst.txt", "Zoekopdrachten.txt", "Geschiedenis delen.txt", "Reacties.txt",
+    "Favoriete sounds.txt", "Volger.txt",
   ],
   en: [
     "Activity Summary.txt", "Profile Information.txt", "Settings.txt",
@@ -37,6 +37,7 @@ export const TXT_FILES: { nl: string[]; en: string[] } = {
     "Favourite Hashtags.txt", "Favorite Hashtags.txt", "Block List.txt", "Login History.txt",
     "Watch History.txt", "Favourite Videos.txt", "Favorite Videos.txt", "Following.txt", "Hashtag.txt",
     "Like List.txt", "Searches.txt", "Share History.txt", "Comments.txt",
+    "Favorite Sounds.txt", "Follower.txt",
   ],
 };
 

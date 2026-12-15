@@ -18,9 +18,8 @@ same payload bytes as the desktop flow for the same export and the same particip
 choices.
 
 The package imports nothing from `feldspar`, `data-collector`, or `python` at runtime.
-Its one build-time dependency on the rest of the repo is
-`packages/python/port/configs/tiktok_config.json`, which defines the tables, their ids,
-titles, descriptions, headers, and extractor names for both flows.
+It has no build-time dependency on the rest of the repo either: `src/tables.json` defines
+the tables, their ids, titles, descriptions, headers, and extractor names.
 
 The build runs `scripts/syntax-gate.sh` over the bundle and fails on anything Safari 12
 cannot parse or run: optional chaining, nullish coalescing, `import.meta`, regex
@@ -36,9 +35,6 @@ Safari 16.4.
 - `pnpm --filter @eyra/mobile-tiktok test` runs the unit tests and the parity tests.
 - `pnpm --filter @eyra/mobile-tiktok typecheck` runs `tsc`.
 - `pnpm --filter @eyra/mobile-tiktok build` writes `dist/` and runs the Safari 12 gate.
-- `pnpm --filter @eyra/mobile-tiktok fixtures` regenerates the synthetic fixtures and
-  the desktop extractor's expected output for them (needs the `packages/python` poetry
-  environment).
 - `pnpm --filter @eyra/mobile-tiktok run test:e2e --project=chromium` runs the Playwright
   flow tests against the fake host.
 
@@ -51,14 +47,14 @@ Safari 16.4.
 | `src/archive.ts` | Opens the export zip with fflate, detects JSON or TXT and the language, inflates only the wanted members. |
 | `src/txt.ts` | Port of the desktop TXT export parser. |
 | `src/lookup.ts`, `src/timestamps.ts`, `src/redact.ts` | Nested lookup, timestamp conversion to Amsterdam time, email and own-username redaction. |
-| `src/config.ts`, `src/extract.ts` | The shared table config and the eight extractors, ported from `platforms/tiktok.py`. |
+| `src/config.ts`, `src/tables.json`, `src/extract.ts` | The table config and the extractors (first ported from the since-deleted `platforms/tiktok.py`). |
 | `src/review/state.ts` | Review state: deletions with undo, search, selection, pages of 25. |
 | `src/review/screens.ts`, `src/text.ts`, `src/styles.css` | Every screen as plain DOM, English and Dutch strings. |
 | `src/fonts/` | Nunito and Nunito Sans, copied from `feldspar` so the phone renders in the same faces as the desktop (`OFL.txt` is their licence). |
 | `src/payload.ts` | The donation payload in the desktop shape. |
 | `src/host.ts` | The Next host protocol over `postMessage` and a `MessageChannel`. |
 | `src/controller.ts`, `src/main.ts` | The participant flow and the entry point. |
-| `fixtures/` | The synthetic fixture generator and its committed output. Real exports go in `fixtures/ddp/`, which git ignores. |
+| `fixtures/` | Synthetic fixtures and a frozen snapshot of the former desktop extractor's output on them (`generated/`; its generator went with `tiktok.py`). Real exports go in `fixtures/ddp/`, which git ignores. |
 | `e2e/` | Playwright flows through the fake host. |
 
 ## The Next boundary
@@ -101,8 +97,8 @@ changes.
 
 ## Differences from the desktop flow
 
-The parity tests in `src/parity.test.ts` hold the extractor to the desktop's output on
-the synthetic fixtures, in both formats and both languages, row for row. Everything
+The parity tests in `src/parity.test.ts` hold the extractor to a frozen snapshot of the
+former desktop extractor's output on the synthetic fixtures, in both formats and both languages, row for row. Everything
 below is either outside that comparison or a deliberate divergence.
 
 ### Reading the zip

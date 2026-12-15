@@ -38,4 +38,4 @@ checks:
 
 - Confirm each *platform* module under `port/platforms/` (excluding `__init__.py` and any non-platform support files) exposes `EXTRACTOR_REGISTRY`, `extraction`, a `<Platform>Flow(FlowBuilder)` subclass, and `process`.
 - Confirm `script.py` dispatches only via `validate_or_raise` + `import_module("port.platforms.<platform>")` + `process()`, with no per-platform names or `PLATFORM_REGISTRY`.
-- The frontmatter check keeps `.gitignore` from re-ignoring `*_config.json`; confirm the study config stays tracked (`git ls-files packages/python/port/configs/` lists tiktok_config.json and x_config.json alongside the example and test-only configs).
+- The frontmatter check keeps `.gitignore` from re-ignoring `*_config.json`; confirm the study config stays tracked (`git ls-files packages/python/port/configs/` lists x_config.json alongside the example and test-only configs).
