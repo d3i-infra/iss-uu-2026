@@ -39,7 +39,7 @@ Platform info::
         "name": "X",
         "filetypes": ["zip"],
         "languages": ["en", "nl"],
-        "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js, personalization.js (interests) and tweet-headers.js.",
+        "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js and personalization.js (interests).",
         "time_last_tested": "03-12-2026"
     }
 """
@@ -80,7 +80,7 @@ DDP_CATEGORIES = [
         language=Language.EN,
         known_files=[
             "account.js", "tweets.js", "follower.js", "following.js", "block.js", "mute.js",
-            "like.js", "personalization.js", "tweet-headers.js",
+            "like.js", "personalization.js",
         ],
     ),
 ]
@@ -698,69 +698,6 @@ def personalization_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataF
     return out
 
 
-def tweet_headers_to_df(reader: ZipArchiveReader, errors: Counter) -> pd.DataFrame:
-    """Extract the metadata of the participant's posts on X.
-
-    Reads ``data/tweet-headers.js`` and any further parts.
-
-    Parameters
-    ----------
-    reader:
-        Archive reader used to load files from the DDP zip.
-    errors:
-        Mutable counter that accumulates error type counts encountered during
-        extraction.  Updated in-place.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns: ``Created``, ``TweetId``, ``UserId``.
-        Empty DataFrame when the data is absent or parsing fails.
-
-    Table documentation::
-
-        {
-          "summary": "Each row is the metadata of one post by the participant.",
-          "source_file": "data/tweet-headers.js",
-          "columns": {
-            "Created": "Timestamp of when the post was created.",
-            "TweetId": "Unique identifier of the post.",
-            "UserId": "Unique identifier of the post's author."
-          }
-        }
-
-    Table config::
-
-        {
-          "id": "x_tweet_headers",
-          "title": {"en": "Post metadata", "nl": "Metagegevens van je posts"},
-          "description": {
-            "en": "When each of your posts was created, with its id and your account id.",
-            "nl": "Wanneer elk van je posts is gemaakt, met de id van de post en van je account."
-          },
-          "headers": {
-            "Created": {"en": "Date", "nl": "Datum en tijd"},
-            "TweetId": {"en": "Post id", "nl": "Post-id"},
-            "UserId": {"en": "Account id", "nl": "Account-id"}
-          }
-        }
-    """
-    out = pd.DataFrame()
-    try:
-        rows = [
-            (_x_date(r.get("created_at"), errors), str(r.get("tweet_id") or ""), str(r.get("user_id") or ""))
-            for r in _entries(reader, "tweet-headers", errors)
-        ]
-        if not rows:
-            return out
-        out = pd.DataFrame(rows, columns=["Created", "TweetId", "UserId"])  # pyright: ignore
-        out = out.sort_values("Created", ascending=False)
-    except Exception as e:
-        logger.error("Exception caught: %s", e)
-        errors[type(e).__name__] += 1
-    return out
-
-
 # ---------------------------------------------------------------------------
 # Extractor registry & platform info
 # ---------------------------------------------------------------------------
@@ -775,7 +712,6 @@ EXTRACTOR_REGISTRY: dict[str, Callable[..., pd.DataFrame]] = {
     "muted_to_df": muted_to_df,
     "likes_to_df": likes_to_df,
     "personalization_to_df": personalization_to_df,
-    "tweet_headers_to_df": tweet_headers_to_df,
 }
 
 

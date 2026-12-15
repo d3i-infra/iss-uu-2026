@@ -8,7 +8,7 @@
       "en",
       "nl"
     ],
-    "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js, personalization.js (interests) and tweet-headers.js.",
+    "description": "Handles the X (Twitter) archive zip. Reads only account.js (username and creation date), tweets*.js (the participant's posts), follower.js, following.js, block.js, mute.js, like.js and personalization.js (interests).",
     "time_last_tested": "03-12-2026"
   },
   "tables": [
@@ -300,41 +300,6 @@
         "columns": {
           "Interest": "Name of the interest category.",
           "Disabled": "Whether the participant disabled this interest for personalization (True/False)."
-        }
-      }
-    },
-    {
-      "id": "x_tweet_headers",
-      "title": {
-        "en": "Post metadata",
-        "nl": "Metagegevens van je posts"
-      },
-      "description": {
-        "en": "When each of your posts was created, with its id and your account id.",
-        "nl": "Wanneer elk van je posts is gemaakt, met de id van de post en van je account."
-      },
-      "headers": {
-        "Created": {
-          "en": "Date",
-          "nl": "Datum en tijd"
-        },
-        "TweetId": {
-          "en": "Post id",
-          "nl": "Post-id"
-        },
-        "UserId": {
-          "en": "Account id",
-          "nl": "Account-id"
-        }
-      },
-      "extractor": "tweet_headers_to_df",
-      "documentation": {
-        "summary": "Each row is the metadata of one post by the participant.",
-        "source_file": "data/tweet-headers.js",
-        "columns": {
-          "Created": "Timestamp of when the post was created.",
-          "TweetId": "Unique identifier of the post.",
-          "UserId": "Unique identifier of the post's author."
         }
       }
     }

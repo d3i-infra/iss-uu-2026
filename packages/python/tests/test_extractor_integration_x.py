@@ -16,7 +16,6 @@ from port.platforms.x import (
     following_to_df,
     likes_to_df,
     personalization_to_df,
-    tweet_headers_to_df,
     tweets_to_df,
 )
 
@@ -27,7 +26,6 @@ SPECS = [
     ExtractorSpec(name="following_to_df", extractor=following_to_df),
     ExtractorSpec(name="likes_to_df", extractor=likes_to_df),
     ExtractorSpec(name="personalization_to_df", extractor=personalization_to_df),
-    ExtractorSpec(name="tweet_headers_to_df", extractor=tweet_headers_to_df),
 ]
 # blocked_to_df and muted_to_df are left out: an account may block or mute no one.
 

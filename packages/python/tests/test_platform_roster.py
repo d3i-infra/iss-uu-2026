@@ -28,11 +28,11 @@ from port.platforms import x
 
 X_TABLES = [
     "x_account", "x_tweets", "x_followers", "x_following", "x_blocked", "x_muted",
-    "x_likes", "x_personalization", "x_tweet_headers",
+    "x_likes", "x_personalization",
 ]
 X_EXTRACTORS = [
     "account_to_df", "tweets_to_df", "followers_to_df", "following_to_df", "blocked_to_df",
-    "muted_to_df", "likes_to_df", "personalization_to_df", "tweet_headers_to_df",
+    "muted_to_df", "likes_to_df", "personalization_to_df",
 ]
 
 

@@ -158,10 +158,11 @@ def test_personalization_keeps_only_the_interests():
     assert "must not be read" not in df.to_string()
 
 
-def test_tweet_headers_newest_first_in_the_reference_timezone():
+def test_tweet_headers_are_not_extracted():
+    # Dropped from the study (DDP_extraction_overview): the file is in the
+    # export above but must yield no table.
     tables, _ = _tables(DOC)
-    assert tables["x_tweet_headers"].values.tolist() == [
-        ["2020-01-29 15:47:14", "52", "1"], ["2019-07-28 22:35:10", "51", "1"]]
+    assert "x_tweet_headers" not in tables
 
 
 def test_likes_only_export_is_accepted():
